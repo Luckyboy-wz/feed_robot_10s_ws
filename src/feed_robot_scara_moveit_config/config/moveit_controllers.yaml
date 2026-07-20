@@ -1,0 +1,86 @@
+moveit_simple_controller_manager:
+  controller_names:
+    - upper_arm_1_controller
+    - upper_arm_1_with_base_controller
+    - upper_arm_2_controller
+    - lower_arm_controller
+    - all_feed_arms_controller
+    - all_feed_arms_with_base_controller
+
+  upper_arm_1_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: true
+    joints:
+      - upper_arm_1_z_joint
+      - upper_arm_1_joint1
+      - upper_arm_1_joint2
+      - upper_arm_1_end_effector_joint
+
+  upper_arm_1_with_base_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: false
+    joints:
+      - base_linear_joint
+      - upper_arm_1_z_joint
+      - upper_arm_1_joint1
+      - upper_arm_1_joint2
+      - upper_arm_1_end_effector_joint
+
+  upper_arm_2_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: false
+    joints:
+      - upper_arm_2_z_joint
+      - upper_arm_2_joint1
+      - upper_arm_2_joint2
+      - upper_arm_2_end_effector_joint
+
+  lower_arm_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: false
+    joints:
+      - lower_arm_z_joint
+      - lower_arm_joint1
+      - lower_arm_joint2
+      - lower_arm_end_effector_joint
+
+  all_feed_arms_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: false
+    joints:
+      - upper_arm_1_z_joint
+      - upper_arm_1_joint1
+      - upper_arm_1_joint2
+      - upper_arm_1_end_effector_joint
+      - upper_arm_2_z_joint
+      - upper_arm_2_joint1
+      - upper_arm_2_joint2
+      - upper_arm_2_end_effector_joint
+      - lower_arm_z_joint
+      - lower_arm_joint1
+      - lower_arm_joint2
+      - lower_arm_end_effector_joint
+
+  all_feed_arms_with_base_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: false
+    joints:
+      - base_linear_joint
+      - upper_arm_1_z_joint
+      - upper_arm_1_joint1
+      - upper_arm_1_joint2
+      - upper_arm_1_end_effector_joint
+      - upper_arm_2_z_joint
+      - upper_arm_2_joint1
+      - upper_arm_2_joint2
+      - upper_arm_2_end_effector_joint
+      - lower_arm_z_joint
+      - lower_arm_joint1
+      - lower_arm_joint2
+      - lower_arm_end_effector_joint

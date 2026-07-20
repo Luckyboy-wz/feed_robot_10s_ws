@@ -1,0 +1,331 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Reusable SCARA arm. All dimensions are in meters. -->
+  <xacro:macro name="scara_arm" params="prefix parent xyz:='0 0 0' rpy:='0 0 0' material:='feed_robot_sky_blue' z_zero_offset:='0.0' z_lower:='0.0' z_upper:='0.4' joint2_lower:='-3.1416' joint2_upper:='3.1416' end_effector_lower:='-1.5708' end_effector_upper:='1.5708' end_effector_origin_yaw:='0.0'">
+    <joint name="${prefix}mount_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${prefix}base_link"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+
+    <link name="${prefix}base_link">
+      <xacro:default_inertial mass="2.0"/>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/base_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+        <material name="${material}"/>
+      </visual>
+      <!-- Each moving/mechanical part has its own collision mesh.  Do not
+           merge an arm into a single collision body - MoveIt must be able to
+           check link-to-link and arm-to-arm clearance independently. -->
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/base_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="${prefix}z_slider_link">
+      <xacro:default_inertial mass="1.0"/>
+      <visual>
+        <origin xyz="0 -0.063 0.177" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/z_slider_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+        <material name="${material}"/>
+      </visual>
+      <collision>
+        <origin xyz="0 -0.063 0.177" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/z_slider_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${prefix}z_joint" type="prismatic">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}z_slider_link"/>
+      <!-- z=0 is the physical origin switch.  A positive offset raises this
+           reference above the mechanical lower limit. -->
+      <origin xyz="0 0.063 ${-0.177 + float(z_zero_offset)}" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${z_lower}" upper="${z_upper}" effort="100" velocity="0.1"/>
+    </joint>
+
+    <link name="${prefix}link1">
+      <xacro:default_inertial mass="1.0"/>
+      <visual>
+        <origin xyz="0 -0.140 0.1135" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/link1.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+        <material name="${material}"/>
+      </visual>
+      <collision>
+        <origin xyz="0 -0.140 0.1135" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/link1.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${prefix}joint1" type="revolute">
+      <parent link="${prefix}z_slider_link"/>
+      <child link="${prefix}link1"/>
+      <origin xyz="0 0.077 0.0635" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="-1.5708" upper="1.5708" effort="100" velocity="1.0"/>
+    </joint>
+
+    <link name="${prefix}link2">
+      <xacro:default_inertial mass="1.0"/>
+      <visual>
+        <origin xyz="0 -0.484 0.042" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/link2.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+        <material name="${material}"/>
+      </visual>
+      <collision>
+        <origin xyz="0 -0.484 0.042" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/link2.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${prefix}joint2" type="revolute">
+      <parent link="${prefix}link1"/>
+      <child link="${prefix}link2"/>
+      <origin xyz="0 0.344 0.0715" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${joint2_lower}" upper="${joint2_upper}" effort="100" velocity="1.0"/>
+    </joint>
+
+    <link name="${prefix}end_effector_link">
+      <xacro:default_inertial mass="0.5"/>
+      <visual>
+        <origin xyz="0 -0.828 -0.0294" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/end_effector_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+        <material name="${material}"/>
+      </visual>
+      <collision>
+        <origin xyz="0 -0.828 -0.0294" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/end_effector_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${prefix}end_effector_joint" type="revolute">
+      <parent link="${prefix}link2"/>
+      <child link="${prefix}end_effector_link"/>
+      <origin xyz="0 0.344 0.0714" rpy="0 0 ${end_effector_origin_yaw}"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${end_effector_lower}" upper="${end_effector_upper}" effort="100" velocity="1.0"/>
+    </joint>
+
+    <link name="${prefix}discharge_outlet_link">
+      <xacro:default_inertial mass="0.1"/>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="0.02"/>
+        </geometry>
+        <material name="${prefix}outlet_red">
+          <color rgba="1.0 0.0 0.0 1.0"/>
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="0.02"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${prefix}discharge_outlet_joint" type="fixed">
+      <parent link="${prefix}end_effector_link"/>
+      <child link="${prefix}discharge_outlet_link"/>
+      <origin xyz="0 0.131 -0.079" rpy="0 0 0"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- Lower SCARA arm. Meshes are exported in the common lower CS_base frame. -->
+  <xacro:macro name="lower_scara_arm" params="prefix parent xyz:='0 0 0' rpy:='0 0 0' material:='feed_robot_orange'">
+    <joint name="${prefix}mount_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${prefix}base_link"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+
+    <link name="${prefix}base_link">
+      <xacro:default_inertial mass="2.0"/>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/lower_scara_arm/lower_base_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+        <material name="${material}"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/lower_scara_arm/lower_base_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="${prefix}z_slider_link">
+      <xacro:default_inertial mass="1.0"/>
+      <visual>
+        <origin xyz="0 -0.041 0.158" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/lower_scara_arm/lower_z_slider_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+        <material name="${material}"/>
+      </visual>
+      <collision>
+        <origin xyz="0 -0.041 0.158" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/lower_scara_arm/lower_z_slider_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${prefix}z_joint" type="prismatic">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}z_slider_link"/>
+      <origin xyz="0 0.041 -0.158" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="0.0" upper="0.316" effort="100" velocity="0.1"/>
+    </joint>
+
+    <link name="${prefix}link1">
+      <xacro:default_inertial mass="1.0"/>
+      <visual>
+        <origin xyz="0 -0.118 0.112" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/lower_scara_arm/lower_link1.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+        <material name="${material}"/>
+      </visual>
+      <collision>
+        <origin xyz="0 -0.118 0.112" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/lower_scara_arm/lower_link1.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${prefix}joint1" type="revolute">
+      <parent link="${prefix}z_slider_link"/>
+      <child link="${prefix}link1"/>
+      <origin xyz="0 0.077 0.046" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="-1.5708" upper="1.5708" effort="100" velocity="1.0"/>
+    </joint>
+
+    <link name="${prefix}link2">
+      <xacro:default_inertial mass="1.0"/>
+      <visual>
+        <origin xyz="0 -0.462 0.0405" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/lower_scara_arm/lower_link2.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+        <material name="${material}"/>
+      </visual>
+      <collision>
+        <origin xyz="0 -0.462 0.0405" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/lower_scara_arm/lower_link2.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${prefix}joint2" type="revolute">
+      <parent link="${prefix}link1"/>
+      <child link="${prefix}link2"/>
+      <origin xyz="0 0.344 0.0715" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="-3.1416" upper="3.1416" effort="100" velocity="1.0"/>
+    </joint>
+
+    <link name="${prefix}end_effector_link">
+      <xacro:default_inertial mass="0.5"/>
+      <visual>
+        <origin xyz="0 -0.806 -0.0309" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/lower_scara_arm/lower_end_effector_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+        <material name="${material}"/>
+      </visual>
+      <collision>
+        <origin xyz="0 -0.806 -0.0309" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/lower_scara_arm/lower_end_effector_link.STL"
+                scale="${mesh_scale}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${prefix}end_effector_joint" type="revolute">
+      <parent link="${prefix}link2"/>
+      <child link="${prefix}end_effector_link"/>
+      <origin xyz="0 0.344 0.0714" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="-1.5708" upper="1.5708" effort="100" velocity="1.0"/>
+    </joint>
+
+    <link name="${prefix}discharge_outlet_link">
+      <xacro:default_inertial mass="0.1"/>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="0.02"/>
+        </geometry>
+        <material name="${prefix}outlet_red">
+          <color rgba="1.0 0.0 0.0 1.0"/>
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="0.02"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${prefix}discharge_outlet_joint" type="fixed">
+      <parent link="${prefix}end_effector_link"/>
+      <child link="${prefix}discharge_outlet_link"/>
+      <origin xyz="0 0.131 -0.079" rpy="0 0 0"/>
+    </joint>
+  </xacro:macro>
+
+</robot>

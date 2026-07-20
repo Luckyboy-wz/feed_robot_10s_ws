@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--This does not replace URDF, and is not an extension of URDF.
+    This is a format for representing semantic information about the robot structure.
+    A URDF file must exist for this robot as well, where the joints and the links that are referenced are defined
+-->
+<robot name="feed_robot_scene">
+    <!--GROUPS: Representation of a set of joints and links. This can be useful for specifying DOF to plan for, defining arms, end effectors, etc-->
+    <!--LINKS: When a link is specified, the parent joint of that link (if it exists) is automatically included-->
+    <!--JOINTS: When a joint is specified, the child link of that joint (which will always exist) is automatically included-->
+    <!--CHAINS: When a chain is specified, all the links along the chain (including endpoints) are included in the group. Additionally, all the joints that are parents to included links are also included. This means that joints along the chain and the parent joint of the base link are included in the group-->
+    <!--SUBGROUPS: Groups can also be formed by referencing to already defined group names-->
+    <group name="upper_arm_1">
+        <link name="upper_arm_1_discharge_outlet_link"/>
+        <joint name="upper_arm_1_z_joint"/>
+        <joint name="upper_arm_1_joint1"/>
+        <joint name="upper_arm_1_joint2"/>
+        <joint name="upper_arm_1_end_effector_joint"/>
+        <chain base_link="upper_arm_1_base_link" tip_link="upper_arm_1_discharge_outlet_link"/>
+    </group>
+    <group name="upper_arm_1_with_base">
+        <joint name="base_linear_joint"/>
+        <joint name="upper_arm_1_z_joint"/>
+        <joint name="upper_arm_1_joint1"/>
+        <joint name="upper_arm_1_joint2"/>
+        <joint name="upper_arm_1_end_effector_joint"/>
+        <link name="upper_arm_1_discharge_outlet_link"/>
+    </group>
+    <group name="upper_arm_2">
+        <link name="upper_arm_2_discharge_outlet_link"/>
+        <joint name="upper_arm_2_z_joint"/>
+        <joint name="upper_arm_2_joint1"/>
+        <joint name="upper_arm_2_joint2"/>
+        <joint name="upper_arm_2_end_effector_joint"/>
+        <chain base_link="upper_arm_2_base_link" tip_link="upper_arm_2_discharge_outlet_link"/>
+    </group>
+    <group name="lower_arm">
+        <link name="lower_arm_discharge_outlet_link"/>
+        <joint name="lower_arm_z_joint"/>
+        <joint name="lower_arm_joint1"/>
+        <joint name="lower_arm_joint2"/>
+        <joint name="lower_arm_end_effector_joint"/>
+        <chain base_link="lower_arm_base_link" tip_link="lower_arm_discharge_outlet_link"/>
+    </group>
+    <group name="all_feed_arms">
+        <joint name="upper_arm_1_z_joint"/>
+        <joint name="upper_arm_1_joint1"/>
+        <joint name="upper_arm_1_joint2"/>
+        <joint name="upper_arm_1_end_effector_joint"/>
+        <joint name="upper_arm_2_z_joint"/>
+        <joint name="upper_arm_2_joint1"/>
+        <joint name="upper_arm_2_joint2"/>
+        <joint name="upper_arm_2_end_effector_joint"/>
+        <joint name="lower_arm_z_joint"/>
+        <joint name="lower_arm_joint1"/>
+        <joint name="lower_arm_joint2"/>
+        <joint name="lower_arm_end_effector_joint"/>
+    </group>
+    <group name="all_feed_arms_with_base">
+        <joint name="base_linear_joint"/>
+        <joint name="upper_arm_1_z_joint"/>
+        <joint name="upper_arm_1_joint1"/>
+        <joint name="upper_arm_1_joint2"/>
+        <joint name="upper_arm_1_end_effector_joint"/>
+        <joint name="upper_arm_2_z_joint"/>
+        <joint name="upper_arm_2_joint1"/>
+        <joint name="upper_arm_2_joint2"/>
+        <joint name="upper_arm_2_end_effector_joint"/>
+        <joint name="lower_arm_z_joint"/>
+        <joint name="lower_arm_joint1"/>
+        <joint name="lower_arm_joint2"/>
+        <joint name="lower_arm_end_effector_joint"/>
+    </group>
+    <!--GROUP STATES: Purpose: Define a named state for a particular group, in terms of joint values. This is useful to define states like 'folded arms'-->
+    <group_state name="upper_arm_1_home" group="upper_arm_1">
+        <joint name="upper_arm_1_end_effector_joint" value="0"/>
+        <joint name="upper_arm_1_joint1" value="0"/>
+        <joint name="upper_arm_1_joint2" value="0"/>
+        <joint name="upper_arm_1_z_joint" value="0"/>
+    </group_state>
+    <group_state name="upper_arm_1_with_base_home" group="upper_arm_1_with_base">
+        <joint name="base_linear_joint" value="0"/>
+        <joint name="upper_arm_1_end_effector_joint" value="0"/>
+        <joint name="upper_arm_1_joint1" value="0"/>
+        <joint name="upper_arm_1_joint2" value="0"/>
+        <joint name="upper_arm_1_z_joint" value="0"/>
+    </group_state>
+    <group_state name="upper_arm_2_home" group="upper_arm_2">
+        <joint name="upper_arm_2_end_effector_joint" value="0"/>
+        <joint name="upper_arm_2_joint1" value="0"/>
+        <joint name="upper_arm_2_joint2" value="0"/>
+        <joint name="upper_arm_2_z_joint" value="0"/>
+    </group_state>
+    <group_state name="lower_arm_home" group="lower_arm">
+        <joint name="lower_arm_end_effector_joint" value="0"/>
+        <joint name="lower_arm_joint1" value="0"/>
+        <joint name="lower_arm_joint2" value="0"/>
+        <joint name="lower_arm_z_joint" value="0"/>
+    </group_state>
+    <group_state name="feed_folded" group="all_feed_arms_with_base">
+        <joint name="base_linear_joint" value="0"/>
+        <joint name="upper_arm_1_end_effector_joint" value="0"/>
+        <joint name="upper_arm_1_joint1" value="-1.5708"/>
+        <joint name="upper_arm_1_joint2" value="2.4"/>
+        <joint name="upper_arm_1_z_joint" value="0"/>
+        <joint name="upper_arm_2_end_effector_joint" value="0"/>
+        <joint name="upper_arm_2_joint1" value="1.5708"/>
+        <joint name="upper_arm_2_joint2" value="-2.4"/>
+        <joint name="upper_arm_2_z_joint" value="0"/>
+        <joint name="lower_arm_end_effector_joint" value="0"/>
+        <joint name="lower_arm_joint1" value="-1.5708"/>
+        <joint name="lower_arm_joint2" value="2.4"/>
+        <joint name="lower_arm_z_joint" value="0"/>
+    </group_state>
+    <!-- DISABLE COLLISIONS only at real mounted or directly adjacent joints.
+         All non-adjacent arm links, the two arms, the lower arm, both cages,
+         feeder boxes, and the rectangular robot-body shell stay collision
+         enabled and are therefore checked by MoveIt. -->
+    <disable_collisions link1="robot_body_link" link2="upper_arm_1_base_link" reason="Mounted"/>
+    <disable_collisions link1="robot_body_link" link2="upper_arm_1_z_slider_link" reason="Mounted"/>
+    <disable_collisions link1="robot_body_link" link2="upper_arm_2_base_link" reason="Mounted"/>
+    <disable_collisions link1="robot_body_link" link2="upper_arm_2_z_slider_link" reason="Mounted"/>
+    <disable_collisions link1="robot_body_link" link2="lower_arm_base_link" reason="Mounted"/>
+    <disable_collisions link1="robot_body_link" link2="lower_arm_z_slider_link" reason="Mounted"/>
+    <disable_collisions link1="upper_arm_1_base_link" link2="upper_arm_1_z_slider_link" reason="Adjacent"/>
+    <disable_collisions link1="upper_arm_1_z_slider_link" link2="upper_arm_1_link1" reason="Adjacent"/>
+    <disable_collisions link1="upper_arm_1_link1" link2="upper_arm_1_link2" reason="Adjacent"/>
+    <disable_collisions link1="upper_arm_1_link2" link2="upper_arm_1_end_effector_link" reason="Adjacent"/>
+    <disable_collisions link1="upper_arm_1_end_effector_link" link2="upper_arm_1_discharge_outlet_link" reason="Adjacent"/>
+    <disable_collisions link1="upper_arm_2_base_link" link2="upper_arm_2_z_slider_link" reason="Adjacent"/>
+    <disable_collisions link1="upper_arm_2_z_slider_link" link2="upper_arm_2_link1" reason="Adjacent"/>
+    <disable_collisions link1="upper_arm_2_link1" link2="upper_arm_2_link2" reason="Adjacent"/>
+    <disable_collisions link1="upper_arm_2_link2" link2="upper_arm_2_end_effector_link" reason="Adjacent"/>
+    <disable_collisions link1="upper_arm_2_end_effector_link" link2="upper_arm_2_discharge_outlet_link" reason="Adjacent"/>
+    <disable_collisions link1="lower_arm_base_link" link2="lower_arm_z_slider_link" reason="Adjacent"/>
+    <disable_collisions link1="lower_arm_base_link" link2="lower_arm_link1" reason="Adjacent"/>
+    <disable_collisions link1="lower_arm_z_slider_link" link2="lower_arm_link1" reason="Adjacent"/>
+    <disable_collisions link1="lower_arm_link1" link2="lower_arm_link2" reason="Adjacent"/>
+    <disable_collisions link1="lower_arm_link2" link2="lower_arm_end_effector_link" reason="Adjacent"/>
+    <disable_collisions link1="lower_arm_end_effector_link" link2="lower_arm_discharge_outlet_link" reason="Adjacent"/>
+</robot>

@@ -1,0 +1,55 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 100
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    all_feed_arms_with_base_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+all_feed_arms_with_base_controller:
+  ros__parameters:
+    joints:
+      - base_linear_joint
+      - upper_arm_1_z_joint
+      - upper_arm_1_joint1
+      - upper_arm_1_joint2
+      - upper_arm_1_end_effector_joint
+      - upper_arm_2_z_joint
+      - upper_arm_2_joint1
+      - upper_arm_2_joint2
+      - upper_arm_2_end_effector_joint
+      - lower_arm_z_joint
+      - lower_arm_joint1
+      - lower_arm_joint2
+      - lower_arm_end_effector_joint
+
+    command_interfaces:
+      - position
+
+    state_interfaces:
+      - position
+      - velocity
+
+    action_monitor_rate: 20.0
+    # The online single-station task sends only upper_arm_1's four joints.
+    # Existing full 13-joint YAML goals remain valid and keep their behavior.
+    allow_partial_joints_goal: true
+    open_loop_control: true
+
+    constraints:
+      goal_time: 2.0
+      stopped_velocity_tolerance: 0.01
+      base_linear_joint:
+        trajectory: 0.02
+        goal: 0.01
+      upper_arm_1_z_joint:
+        trajectory: 0.02
+        goal: 0.01
+      upper_arm_2_z_joint:
+        trajectory: 0.02
+        goal: 0.01
+      lower_arm_z_joint:
+        trajectory: 0.02
+        goal: 0.01

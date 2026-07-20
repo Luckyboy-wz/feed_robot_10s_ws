@@ -1,0 +1,116 @@
+<?xml version="1.0"?>
+<robot name="feed_robot_scara" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- STL 单位是 mm，所以统一缩放到 m -->
+  <xacro:property name="mesh_scale" value="0.001 0.001 0.001"/>
+
+  <!-- ================= base_link ================= -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/base_link.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+    </visual>
+  </link>
+
+  <!-- ================= z_slider_link ================= -->
+  <link name="z_slider_link">
+    <visual>
+      <!-- STL 是以 CS_base 导出的，所以这里用负的 CS_z_slider 坐标 -->
+      <!-- CS_base → CS_z_slider: Y=63mm, Z=-177mm -->
+      <origin xyz="0 -0.063 0.177" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/z_slider_link.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+    </visual>
+  </link>
+
+  <joint name="z_joint" type="prismatic">
+    <parent link="base_link"/>
+    <child link="z_slider_link"/>
+    <!-- CS_base → CS_z_slider: Y=63mm, Z=-177mm -->
+    <origin xyz="0 0.063 -0.177" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0.0" upper="0.4" effort="100" velocity="0.1"/>
+  </joint>
+
+  <!-- ================= link1 ================= -->
+  <link name="link1">
+    <visual>
+      <!-- link1 坐标系在 base 下：Y=0.063+0.077=0.140, Z=-0.177+0.0635=-0.1135 -->
+      <origin xyz="0 -0.140 0.1135" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/link1.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+    </visual>
+  </link>
+
+  <joint name="joint1" type="revolute">
+    <parent link="z_slider_link"/>
+    <child link="link1"/>
+    <origin xyz="0 0.077 0.0635" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.5708" upper="1.5708" effort="100" velocity="1.0"/>
+  </joint>
+
+  <!-- ================= link2 ================= -->
+  <link name="link2">
+    <visual>
+      <!-- link2 坐标系在 base 下：Y=0.140+0.344=0.484, Z=-0.1135+0.0715=-0.042 -->
+      <origin xyz="0 -0.484 0.042" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/link2.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+    </visual>
+  </link>
+
+  <joint name="joint2" type="revolute">
+    <parent link="link1"/>
+    <child link="link2"/>
+    <origin xyz="0 0.344 0.0715" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0.0" upper="3.1416" effort="100" velocity="1.0"/>
+  </joint>
+
+  <!-- ================= end_effector_link ================= -->
+  <link name="end_effector_link">
+    <visual>
+      <!-- end_effector 坐标系在 base 下：Y=0.484+0.344=0.828, Z=-0.042+0.0714=0.0294 -->
+      <origin xyz="0 -0.828 -0.0294" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/scara_arm/end_effector_link.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+    </visual>
+  </link>
+
+  <joint name="end_effector_joint" type="revolute">
+    <parent link="link2"/>
+    <child link="end_effector_link"/>
+    <origin xyz="0 0.344 0.0714" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.1416" upper="0.0" effort="100" velocity="1.0"/>
+  </joint>
+
+  <!-- ================= discharge_outlet_link ================= -->
+  <link name="discharge_outlet_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="0.02"/>
+      </geometry>
+    </visual>
+  </link>
+
+    <joint name="discharge_outlet_joint" type="fixed">
+        <parent link="end_effector_link"/>
+        <child link="discharge_outlet_link"/>
+        <origin xyz="0 0.131 -0.079" rpy="0 0 0"/>
+    </joint>
+
+</robot>

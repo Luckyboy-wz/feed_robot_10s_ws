@@ -1,0 +1,51 @@
+# Gazebo-first online task for upper_arm_1.  Hardware remains disabled here.
+station_id: gazebo_left_upper_station_1
+target_id: left_upper_box_02
+arm_name: upper_arm_1
+target_frame: world
+nominal_target_xyz_m: [0.350, 1.026, 1.39995]
+station_base_x_m: 0.0
+
+outlet_clearance_m: 0.05
+approach_distance_m: 0.0
+retract_distance_m: 0.0
+feed_hold_time_s: 2.0
+
+target_timeout_s: 1.5
+maximum_target_offset_m: 0.050
+workspace:
+  x: [-0.60, 1.50]
+  y: [0.80, 1.25]
+  z: [0.80, 1.55]
+
+joint_goal_tolerance: 0.0005
+start_position_tolerance: 0.050
+joint_tracking_tolerance: 0.035
+execution_timeout_s: 30.0
+joint_state_timeout_s: 1.0
+moveit_timeout_s: 10.0
+
+planning_group: upper_arm_1
+planning_time_s: 5.0
+planning_attempts: 10
+planning_velocity_scale: 0.25
+planning_acceleration_scale: 0.25
+
+z_safe_min_m: 0.0
+z_safe_max_m: 0.31
+z_lower_m: 0.0
+retracted_joint_positions:
+  upper_arm_1_joint1: -1.5708
+  upper_arm_1_joint2: 3.141592653589793
+  upper_arm_1_end_effector_joint: -1.5708
+
+execute_in_gazebo: true
+execute_on_hardware: false
+controller_action: /all_feed_arms_with_base_controller/follow_joint_trajectory
+target_topic: /feed_robot/single_station/target
+target_valid_topic: /feed_robot/single_station/target_valid
+status_topic: /feed_robot/single_station/status
+result_topic: /feed_robot/single_station/result
+cancel_topic: /feed_robot/single_station/cancel
+start_service: /feed_robot/single_station/start
+result_directory: output/single_station_results

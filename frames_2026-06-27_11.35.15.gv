@@ -1,0 +1,28 @@
+digraph G {
+"world" -> "robot_base_link"[label=" Broadcaster: default_authority\nAverage rate: 9.873\nBuffer length: 4.963\nMost recent transform: 1782531315.582766\nOldest transform: 1782531310.61984\n"];
+"upper_arm_1_link2" -> "upper_arm_1_end_effector_link"[label=" Broadcaster: default_authority\nAverage rate: 9.873\nBuffer length: 4.963\nMost recent transform: 1782531315.582766\nOldest transform: 1782531310.61984\n"];
+"upper_arm_1_link1" -> "upper_arm_1_link2"[label=" Broadcaster: default_authority\nAverage rate: 9.873\nBuffer length: 4.963\nMost recent transform: 1782531315.582766\nOldest transform: 1782531310.61984\n"];
+"upper_arm_1_z_slider_link" -> "upper_arm_1_link1"[label=" Broadcaster: default_authority\nAverage rate: 9.873\nBuffer length: 4.963\nMost recent transform: 1782531315.582766\nOldest transform: 1782531310.61984\n"];
+"upper_arm_1_base_link" -> "upper_arm_1_z_slider_link"[label=" Broadcaster: default_authority\nAverage rate: 9.873\nBuffer length: 4.963\nMost recent transform: 1782531315.582766\nOldest transform: 1782531310.61984\n"];
+"robot_base_link" -> "upper_arm_1_base_link"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"upper_arm_2_link2" -> "upper_arm_2_end_effector_link"[label=" Broadcaster: default_authority\nAverage rate: 9.873\nBuffer length: 4.963\nMost recent transform: 1782531315.582766\nOldest transform: 1782531310.61984\n"];
+"upper_arm_2_link1" -> "upper_arm_2_link2"[label=" Broadcaster: default_authority\nAverage rate: 9.873\nBuffer length: 4.963\nMost recent transform: 1782531315.582766\nOldest transform: 1782531310.61984\n"];
+"upper_arm_2_z_slider_link" -> "upper_arm_2_link1"[label=" Broadcaster: default_authority\nAverage rate: 9.873\nBuffer length: 4.963\nMost recent transform: 1782531315.582766\nOldest transform: 1782531310.61984\n"];
+"upper_arm_2_base_link" -> "upper_arm_2_z_slider_link"[label=" Broadcaster: default_authority\nAverage rate: 9.873\nBuffer length: 4.963\nMost recent transform: 1782531315.582766\nOldest transform: 1782531310.61984\n"];
+"robot_base_link" -> "upper_arm_2_base_link"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"world" -> "left_lower_box_01_target"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"world" -> "left_lower_box_02_target"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"world" -> "left_upper_box_01_target"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"world" -> "left_upper_box_02_target"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"world" -> "left_upper_box_03_target"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"world" -> "left_upper_box_04_target"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"world" -> "rabbit_cage_left_link"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"world" -> "rabbit_cage_right_link"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"robot_base_link" -> "robot_body_link"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"upper_arm_1_end_effector_link" -> "upper_arm_1_discharge_outlet_link"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+"upper_arm_2_end_effector_link" -> "upper_arm_2_discharge_outlet_link"[label=" Broadcaster: default_authority\nAverage rate: 10000.0\nBuffer length: 0.0\nMost recent transform: 0.0\nOldest transform: 0.0\n"];
+edge [style=invis];
+ subgraph cluster_legend { style=bold; color=black; label ="view_frames Result";
+"Recorded at time: 1782531315.7325025"[ shape=plaintext ] ;
+}->"world";
+}

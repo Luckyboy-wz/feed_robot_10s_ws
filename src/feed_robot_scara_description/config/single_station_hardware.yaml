@@ -1,0 +1,159 @@
+# Safe hardware-backend configuration.  Every movement-related switch is off.
+station_id: upper_arm1_hardware_single_station
+target_id: runtime_target_required
+arm_name: upper_arm_1
+target_frame: world
+nominal_target_xyz_m: [0.350, 1.026, 1.39995]
+station_base_x_m: 0.0
+
+outlet_clearance_m: 0.05
+approach_distance_m: 0.0
+retract_distance_m: 0.0
+feed_hold_time_s: 2.0
+target_timeout_s: 1.5
+maximum_target_offset_m: 0.050
+workspace:
+  x: [-0.60, 1.50]
+  y: [0.80, 1.25]
+  z: [0.80, 1.55]
+
+# MoveIt must plan sub-millimetre Z corrections instead of collapsing them to
+# a one-point goal.  Runtime endpoint acceptance remains separately bounded
+# by z_tracking_tolerance_m below.
+joint_goal_tolerance: 0.0001
+fixed_joint_tolerance: 0.00001
+# MoveIt keeps this legacy mixed-axis tolerance only while normalising a plan.
+# The bridge and final verification use the separate physical-unit thresholds
+# below.  In particular, Z must never inherit a centimetre-scale radian value.
+start_position_tolerance: 0.010
+joint_tracking_tolerance: 0.035
+planar_start_position_tolerance_rad: 0.035
+z_start_position_tolerance_m: 0.002
+planar_tracking_tolerance_rad: 0.035
+z_tracking_tolerance_m: 0.002
+# A one-point hardware trajectory may be skipped only inside these much
+# tighter deadbands; any larger movement must be represented by a real,
+# collision-checked multi-point plan.
+planar_no_motion_tolerance_rad: 0.0001
+z_no_motion_tolerance_m: 0.0001
+execution_timeout_s: 30.0
+joint_state_timeout_s: 1.0
+moveit_timeout_s: 10.0
+health_poll_period_s: 0.50
+safe_stop_wait_s: 2.0
+# Keep the last CSP reference on a software stop.  This is deliberately not a
+# substitute for the external emergency-stop.  Set true only after a separate
+# unloaded Type-4 disable test proves that torque removal is mechanically safe.
+stop_disables_can: false
+planning_group: upper_arm_1
+planning_time_s: 5.0
+planning_attempts: 10
+planning_velocity_scale: 0.25
+planning_acceleration_scale: 0.25
+
+z_safe_min_m: 0.0
+z_safe_max_m: 0.31
+z_lower_m: 0.0
+hardware_interface_config: config/hardware_interface.yaml
+# These axes are not read by the upper_arm_1 bridge.  They are published only
+# as declared parked states so MoveIt can collision-check a complete scene.
+# For any real-motion launch, visually verify the physical mechanism is at
+# these values and pass parked_joints_confirmed:=true.  Do not edit these to
+# make a plan pass unless the physical parked pose has been re-measured.
+require_assumed_parked_joint_confirmation: true
+assumed_parked_joint_positions:
+  base_linear_joint: 0.0
+  upper_arm_2_z_joint: 0.0
+  upper_arm_2_joint1: 1.5708
+  upper_arm_2_joint2: -3.1416
+  upper_arm_2_end_effector_joint: 1.5708
+  lower_arm_z_joint: 0.0
+  lower_arm_joint1: -1.5708
+  lower_arm_joint2: 3.1416
+  lower_arm_end_effector_joint: -1.5708
+retracted_joint_positions:
+  upper_arm_1_joint1: -1.5708
+  upper_arm_1_joint2: 3.141592653589793
+  upper_arm_1_end_effector_joint: -1.5708
+
+# Three independent safety gates.  Do not change defaults in code or launch.
+backend: hardware
+execute_in_gazebo: false
+execute_on_hardware: false
+plan_only: true
+hardware_motion_enabled: false
+motion_gate_timeout_s: 60.0
+motion_gate_status_settle_s: 1.0
+require_operator_confirmation: true
+auto_publish_target: false
+trajectory_action_name: /upper_arm1_hardware_controller/follow_joint_trajectory
+hardware_status_topic: /feed_robot/upper_arm1/hardware_status
+
+target_topic: /feed_robot/single_station/target
+target_valid_topic: /feed_robot/single_station/target_valid
+# Hardware target admission is one atomic String/JSON request.  Do not use the
+# legacy PoseStamped + Bool pair here: ROS does not order messages across two
+# independent topics.
+target_request_topic: /feed_robot/single_station/target_request
+accept_legacy_target_topics: false
+status_topic: /feed_robot/single_station/status
+result_topic: /feed_robot/single_station/result
+cancel_topic: /feed_robot/single_station/cancel
+start_service: /feed_robot/single_station/start
+target_ready_service: /feed_robot/single_station/target_ready
+result_directory: output/single_station_results
+
+can:
+  port: /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0
+  baudrate: 921600
+  motor_ids: [1, 2, 3]
+  master_id: 253
+  command_frequency_hz: 100.0
+  csp_arm_settle_s: 5.0
+  read_timeout_s: 0.25
+  feedback_read_attempts: 3
+  feedback_retry_delay_s: 0.03
+  feedback_limit_tolerance_rad: 0.003
+  feedback_stale_s: 0.50
+  max_command_lag_s: 0.030
+  maximum_consecutive_failures: 3
+  # Host-defined CAN home was verified on this bench.  The bridge chooses the
+  # nearest permitted direction from a fresh mechPos reading before writing it.
+  home_timeout_s: 75.0
+  home_tolerance_rad: 0.035
+  home_feedback_period_s: 0.20
+  lock_file: /tmp/feed_robot_upper_arm1_can.lock
+
+rs485:
+  port: /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_ABBCDTUG-if00-port0
+  baudrate: 9600
+  slave_id: 1
+  position_scale: -1000000.0
+  position_offset: 20.0
+  # Explicit conservative PR endpoint profile.  It matches the already used
+  # 30 RPM Z-homing high speed and avoids the legacy player's hidden 600 RPM
+  # / 50 ms defaults during a first hardware-backend run.
+  speed_rpm: 30
+  accel_ms_per_1000rpm: 1000
+  decel_ms_per_1000rpm: 1000
+  arrival_tolerance_pulses: 200
+  arrival_confirmation_count: 3
+  arrival_poll_s: 0.10
+  motion_timeout_s: 30.0
+  # Physical ORG input and direction already verified on the installed lift.
+  # These values are RAM-only commands; the bridge never writes the driver's
+  # persistent configuration register.
+  home_source: origin
+  home_direction: positive
+  home_timeout_s: 60.0
+  home_poll_s: 0.10
+  home_high_speed_rpm: 30
+  home_low_speed_rpm: 10
+  home_accel_ms_per_1000rpm: 1000
+  home_decel_ms_per_1000rpm: 1000
+  home_overtravel_tenths_rev: 500
+  home_position_tolerance_pulses: 200
+  home_post_release_settle_s: 0.30
+  home_position_confirmation_count: 3
+  home_position_settle_timeout_s: 3.0
+  lock_file: /tmp/feed_robot_upper_arm1_rs485.lock

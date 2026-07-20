@@ -1,0 +1,168 @@
+format: feed_robot_hardware_interface_v1
+
+# Hardware layout:
+# - prismatic linear modules are controlled through RS485 / Modbus RTU
+# - revolute arm joints are controlled through vendor-specific CAN protocol
+# The current hardware test bench has one arm. Unplanned RS485 addresses are
+# placeholders and must be changed before driving multiple axes.
+
+rs485:
+  protocol: modbus_rtu
+  # Verified physical RS485 adapter for the upper-arm lift.  Use the stable
+  # udev path so USB enumeration changes cannot switch this to the CAN adapter.
+  serial_port: /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_ABBCDTUG-if00-port0
+  baudrate: 9600
+  parity: N
+  stopbits: 1
+  bytesize: 8
+  topic: /feed_robot/hardware/rs485_commands
+  joints:
+    base_linear_joint:
+      device_id: base_x
+      modbus_address: 1
+      driver: CL2C-RS57
+      motor: 57CME12X-BZ
+      mode: PR_absolute_position
+      unit: pulse
+      source_unit: m
+      # 0.1 m = 100000 pulses, so 1 m = 1000000 pulses.
+      position_scale: 1000000.0
+      position_offset: 0.0
+      default_speed_rpm: 600
+      default_accel_ms_per_1000rpm: 50
+      default_decel_ms_per_1000rpm: 50
+    upper_arm_1_z_joint:
+      device_id: upper_arm_1_z
+      modbus_address: 1
+      driver: CL2C-RS57
+      motor: 57CME12X-BZ
+      mode: PR_absolute_position
+      unit: pulse
+      source_unit: m
+      # The driver raw negative direction was verified on the physical machine
+      # to raise the upper arm.  Keep the robot convention +Z = upward, so a
+      # positive software lift command maps to negative encoder counts.
+      # Magnitude remains 0.1 m = 100000 pulses.
+      position_scale: -1000000.0
+      # Physical ORG homing consistently settles at raw +20 pulses.  Treat
+      # that measured switch position as software 0 m.
+      position_offset: 20.0
+      default_speed_rpm: 600
+      default_accel_ms_per_1000rpm: 50
+      default_decel_ms_per_1000rpm: 50
+    upper_arm_2_z_joint:
+      device_id: upper_arm_2_z
+      modbus_address: null
+      driver: CL2C-RS57
+      motor: 57CME12X-BZ
+      mode: PR_absolute_position
+      unit: pulse
+      source_unit: m
+      # 0.1 m = 100000 pulses, so 1 m = 1000000 pulses.
+      position_scale: 1000000.0
+      position_offset: 0.0
+      default_speed_rpm: 600
+      default_accel_ms_per_1000rpm: 50
+      default_decel_ms_per_1000rpm: 50
+    lower_arm_z_joint:
+      device_id: lower_arm_z
+      modbus_address: null
+      driver: CL2C-RS57
+      motor: 57CME12X-BZ
+      mode: PR_absolute_position
+      unit: pulse
+      source_unit: m
+      # 0.1 m = 100000 pulses, so 1 m = 1000000 pulses.
+      position_scale: 1000000.0
+      position_offset: 0.0
+      default_speed_rpm: 600
+      default_accel_ms_per_1000rpm: 50
+      default_decel_ms_per_1000rpm: 50
+
+can:
+  protocol: vendor_private
+  interface: can0
+  bitrate: 1000000
+  master_id: 253
+  topic: /feed_robot/hardware/can_commands
+  joints:
+    upper_arm_1_joint1:
+      device_id: upper_arm_1_joint1
+      can_id: 1
+      role: big_arm_joint
+      mode: private_csp_position
+      default_limit_spd_rad_s: 0.25
+      unit: rad
+      # From above the mechanism, raw motor-positive motion is clockwise while
+      # URDF +Z joint-positive motion is counterclockwise.
+      position_scale: -1.0
+      # Lab zero is the straight physical pose; software home is -1.5708 rad.
+      position_offset: 1.5708
+    upper_arm_1_joint2:
+      device_id: upper_arm_1_joint2
+      can_id: 2
+      role: small_arm_joint
+      mode: private_csp_position
+      default_limit_spd_rad_s: 0.30
+      unit: rad
+      position_scale: -1.0
+      # Use the same 50 Hz CSP path as joints 1 and 3 so all three arm joints
+      # follow one time-synchronized reference instead of replanning sampled PP
+      # targets. Drive zero is the folded home pose; motor-positive direction is
+      # opposite to the Gazebo joint-positive direction.
+      position_offset: 3.1416
+    upper_arm_1_end_effector_joint:
+      device_id: upper_arm_1_end_effector
+      can_id: 3
+      role: wrist_joint
+      mode: private_csp_position
+      default_limit_spd_rad_s: 0.30
+      unit: rad
+      position_scale: -1.0
+      # The operator-defined drive zero is the centre of this joint's
+      # +/-90-degree sweep.  That centre is -pi/2 in the unchanged
+      # Gazebo/URDF coordinate convention; motor-positive is clockwise when
+      # viewed from above, opposite to URDF joint-positive.
+      position_offset: -1.5708
+    upper_arm_2_joint1:
+      device_id: upper_arm_2_joint1
+      can_id: null
+      mode: vendor_position_mode
+      unit: rad
+      position_scale: 1.0
+      position_offset: 0.0
+    upper_arm_2_joint2:
+      device_id: upper_arm_2_joint2
+      can_id: null
+      mode: vendor_position_mode
+      unit: rad
+      position_scale: 1.0
+      position_offset: 0.0
+    upper_arm_2_end_effector_joint:
+      device_id: upper_arm_2_end_effector
+      can_id: null
+      mode: vendor_position_mode
+      unit: rad
+      position_scale: 1.0
+      position_offset: 0.0
+    lower_arm_joint1:
+      device_id: lower_arm_joint1
+      can_id: null
+      mode: vendor_position_mode
+      unit: rad
+      position_scale: 1.0
+      position_offset: 0.0
+    lower_arm_joint2:
+      device_id: lower_arm_joint2
+      can_id: null
+      mode: vendor_position_mode
+      unit: rad
+      position_scale: 1.0
+      position_offset: 0.0
+    lower_arm_end_effector_joint:
+      device_id: lower_arm_end_effector
+      can_id: null
+      mode: vendor_position_mode
+      unit: rad
+      position_scale: 1.0
+      position_offset: 0.0

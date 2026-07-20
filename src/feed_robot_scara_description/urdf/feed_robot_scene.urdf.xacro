@@ -1,0 +1,326 @@
+<?xml version="1.0"?>
+<robot name="feed_robot_scene" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:include filename="$(find feed_robot_scara_description)/urdf/scara_arm_macro.xacro"/>
+  <xacro:include filename="$(find feed_robot_scara_description)/urdf/feed_targets_macro.xacro"/>
+
+  <xacro:arg name="gazebo_static" default="false"/>
+  <xacro:arg name="gazebo_control" default="false"/>
+  <xacro:arg name="root_link" default="world"/>
+
+  <!-- STL files exported in mm are scaled to meters. -->
+  <xacro:property name="mesh_scale" value="0.001 0.001 0.001"/>
+
+  <material name="feed_robot_green">
+    <color rgba="0.0 0.65 0.18 1.0"/>
+  </material>
+  <material name="feed_robot_sky_blue">
+    <color rgba="0.2 0.75 1.0 1.0"/>
+  </material>
+  <material name="feed_robot_orange">
+    <color rgba="1.0 0.45 0.0 1.0"/>
+  </material>
+  <material name="feed_robot_yellow">
+    <color rgba="1.0 0.9 0.0 1.0"/>
+  </material>
+  <material name="feed_robot_red">
+    <color rgba="1.0 0.0 0.0 1.0"/>
+  </material>
+
+  <xacro:macro name="default_inertial" params="mass:='1.0'">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="${mass}"/>
+      <inertia ixx="0.01" ixy="0.0" ixz="0.0"
+               iyy="0.01" iyz="0.0"
+               izz="0.01"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="gazebo_link_material" params="link material">
+    <gazebo reference="${link}">
+      <material>${material}</material>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:macro name="gazebo_arm_materials" params="prefix material">
+    <xacro:gazebo_link_material link="${prefix}base_link" material="${material}"/>
+    <xacro:gazebo_link_material link="${prefix}z_slider_link" material="${material}"/>
+    <xacro:gazebo_link_material link="${prefix}link1" material="${material}"/>
+    <xacro:gazebo_link_material link="${prefix}link2" material="${material}"/>
+    <xacro:gazebo_link_material link="${prefix}end_effector_link" material="${material}"/>
+    <xacro:gazebo_link_material link="${prefix}discharge_outlet_link" material="Gazebo/Red"/>
+  </xacro:macro>
+
+  <!-- Scene placement values converted from SolidWorks mm to URDF meters. -->
+  <xacro:property name="robot_base_xyz" value="0 0 0"/>
+  <xacro:property name="robot_body_xyz" value="0 0 0"/>
+  <xacro:property name="rabbit_cage_left_xyz" value="0.450 1.678 0"/>
+  <xacro:property name="rabbit_cage_right_xyz" value="0.450 -1.828 0"/>
+  <xacro:property name="upper_arm_1_mount_xyz" value="0.140 0.290 1.409"/>
+  <xacro:property name="upper_arm_2_mount_xyz" value="-0.140 0.290 1.409"/>
+  <xacro:property name="lower_arm_mount_xyz" value="0 0.325 1.019"/>
+  <xacro:property name="base_linear_min" value="-0.6"/>
+  <xacro:property name="base_linear_max" value="10.5"/>
+
+  <link name="$(arg root_link)"/>
+
+  <xacro:if value="$(arg gazebo_static)">
+    <gazebo>
+      <static>true</static>
+    </gazebo>
+  </xacro:if>
+
+  <xacro:macro name="gazebo_position_joint" params="name lower upper velocity effort initial:='0.0'">
+    <joint name="${name}">
+      <command_interface name="position">
+        <param name="min">${lower}</param>
+        <param name="max">${upper}</param>
+      </command_interface>
+      <state_interface name="position">
+        <param name="initial_value">${initial}</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:if value="$(arg gazebo_control)">
+    <ros2_control name="GazeboSystem" type="system">
+      <hardware>
+        <plugin>gazebo_ros2_control/GazeboSystem</plugin>
+      </hardware>
+
+      <xacro:gazebo_position_joint name="base_linear_joint"
+                                   lower="${base_linear_min}"
+                                   upper="${base_linear_max}"
+                                   velocity="0.5"
+                                   effort="500"/>
+
+      <xacro:gazebo_position_joint name="upper_arm_1_z_joint"
+                                   lower="-0.09"
+                                   upper="0.31"
+                                   velocity="0.1"
+                                   effort="100"/>
+      <xacro:gazebo_position_joint name="upper_arm_1_joint1"
+                                   lower="-1.5708"
+                                   upper="1.5708"
+                                   velocity="1.0"
+                                   effort="100"
+                                   initial="-1.5708"/>
+      <xacro:gazebo_position_joint name="upper_arm_1_joint2"
+                                   lower="0.0"
+                                   upper="3.1416"
+                                   velocity="1.0"
+                                   effort="100"
+                                   initial="3.1416"/>
+      <xacro:gazebo_position_joint name="upper_arm_1_end_effector_joint"
+                                   lower="-3.1416"
+                                   upper="0.0"
+                                   velocity="1.0"
+                                   effort="100"
+                                   initial="-1.5708"/>
+
+      <xacro:gazebo_position_joint name="upper_arm_2_z_joint"
+                                   lower="-0.09"
+                                   upper="0.31"
+                                   velocity="0.1"
+                                   effort="100"/>
+      <xacro:gazebo_position_joint name="upper_arm_2_joint1"
+                                   lower="-1.5708"
+                                   upper="1.5708"
+                                   velocity="1.0"
+                                   effort="100"
+                                   initial="1.5708"/>
+      <xacro:gazebo_position_joint name="upper_arm_2_joint2"
+                                   lower="-3.1416"
+                                   upper="3.1416"
+                                   velocity="1.0"
+                                   effort="100"
+                                   initial="-3.1416"/>
+      <xacro:gazebo_position_joint name="upper_arm_2_end_effector_joint"
+                                   lower="-1.5708"
+                                   upper="1.5708"
+                                   velocity="1.0"
+                                   effort="100"
+                                   initial="1.5708"/>
+
+      <xacro:gazebo_position_joint name="lower_arm_z_joint"
+                                   lower="0.0"
+                                   upper="0.316"
+                                   velocity="0.1"
+                                   effort="100"/>
+      <xacro:gazebo_position_joint name="lower_arm_joint1"
+                                   lower="-1.5708"
+                                   upper="1.5708"
+                                   velocity="1.0"
+                                   effort="100"
+                                   initial="-1.5708"/>
+      <xacro:gazebo_position_joint name="lower_arm_joint2"
+                                   lower="-3.1416"
+                                   upper="3.1416"
+                                   velocity="1.0"
+                                   effort="100"
+                                   initial="3.1416"/>
+      <xacro:gazebo_position_joint name="lower_arm_end_effector_joint"
+                                   lower="-1.5708"
+                                   upper="1.5708"
+                                   velocity="1.0"
+                                   effort="100"
+                                   initial="-1.5708"/>
+    </ros2_control>
+
+    <gazebo>
+      <plugin filename="libgazebo_ros2_control.so" name="gazebo_ros2_control">
+        <parameters>$(find feed_robot_scara_description)/config/gazebo_ros2_controllers.yaml</parameters>
+      </plugin>
+    </gazebo>
+  </xacro:if>
+
+  <xacro:macro name="world_collision_box" params="name xyz size">
+    <link name="${name}">
+      <xacro:default_inertial mass="0.2"/>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <box size="${size}"/>
+        </geometry>
+      </collision>
+    </link>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="$(arg root_link)"/>
+      <child link="${name}"/>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+    </joint>
+  </xacro:macro>
+
+  <link name="robot_base_link">
+    <xacro:default_inertial mass="5.0"/>
+  </link>
+  <joint name="base_linear_joint" type="prismatic">
+    <parent link="$(arg root_link)"/>
+    <child link="robot_base_link"/>
+    <origin xyz="${robot_base_xyz}" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="${base_linear_min}" upper="${base_linear_max}" effort="500" velocity="0.5"/>
+  </joint>
+
+  <link name="robot_body_link">
+    <xacro:default_inertial mass="20.0"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/robot_body/robot_body.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+      <material name="feed_robot_green"/>
+    </visual>
+    <!-- Use the same simplified STL for collision so the body openings and
+         outer contour are represented instead of a coarse enclosing box. -->
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/robot_body/robot_body.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="robot_body_joint" type="fixed">
+    <parent link="robot_base_link"/>
+    <child link="robot_body_link"/>
+    <origin xyz="${robot_body_xyz}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="rabbit_cage_left_link">
+    <xacro:default_inertial mass="10.0"/>
+    <visual>
+      <origin xyz="-0.450 -1.678 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/rabbit_cage/rabbit_cage_left.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+      <material name="feed_robot_green"/>
+    </visual>
+    <!-- The cage collision follows the actual simplified STL frame, not its
+         overall bounding box, so the feed arms can use the real openings. -->
+    <collision>
+      <origin xyz="-0.450 -1.678 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/rabbit_cage/rabbit_cage_left.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="rabbit_cage_left_joint" type="fixed">
+    <parent link="$(arg root_link)"/>
+    <child link="rabbit_cage_left_link"/>
+    <origin xyz="${rabbit_cage_left_xyz}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="rabbit_cage_right_link">
+    <xacro:default_inertial mass="10.0"/>
+    <visual>
+      <origin xyz="-0.450 1.828 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/rabbit_cage/rabbit_cage_right.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+      <material name="feed_robot_green"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.450 1.828 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://feed_robot_scara_description/meshes/visual_simplified/rabbit_cage/rabbit_cage_right.STL"
+              scale="${mesh_scale}"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="rabbit_cage_right_joint" type="fixed">
+    <parent link="$(arg root_link)"/>
+    <child link="rabbit_cage_right_link"/>
+    <origin xyz="${rabbit_cage_right_xyz}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Left cage feeder targets. Source coordinates are measured in CS_world and converted from mm to m. -->
+  <xacro:feed_target name="left_upper_box_01_target" parent="$(arg root_link)" xyz="-0.350 1.026 1.39995"/>
+  <xacro:feed_target name="left_upper_box_02_target" parent="$(arg root_link)" xyz="0.350 1.026 1.39995"/>
+  <xacro:feed_target name="left_upper_box_03_target" parent="$(arg root_link)" xyz="0.550 1.026 1.39995"/>
+  <xacro:feed_target name="left_upper_box_04_target" parent="$(arg root_link)" xyz="1.250 1.026 1.39995"/>
+  <xacro:feed_target name="left_lower_box_01_target" parent="$(arg root_link)" xyz="-0.09713 1.02724 0.950"/>
+  <xacro:feed_target name="left_lower_box_02_target" parent="$(arg root_link)" xyz="0.80287 1.02724 0.950"/>
+
+  <xacro:scara_arm prefix="upper_arm_1_"
+                   parent="robot_base_link"
+                   xyz="${upper_arm_1_mount_xyz}"
+                   rpy="0 0 0"
+                   material="feed_robot_sky_blue"
+                   z_zero_offset="0.09"
+                   z_lower="-0.09"
+                   z_upper="0.31"
+                   joint2_lower="0.0"
+                   joint2_upper="3.1416"
+                   end_effector_lower="-3.1416"
+                   end_effector_upper="0.0"/>
+
+  <xacro:scara_arm prefix="upper_arm_2_"
+                   parent="robot_base_link"
+                   xyz="${upper_arm_2_mount_xyz}"
+                   rpy="0 0 0"
+                   material="feed_robot_sky_blue"
+                   z_zero_offset="0.09"
+                   z_lower="-0.09"
+                   z_upper="0.31"/>
+
+  <xacro:lower_scara_arm prefix="lower_arm_"
+                         parent="robot_base_link"
+                         xyz="${lower_arm_mount_xyz}"
+                         rpy="0 0 0"
+                         material="feed_robot_orange"/>
+
+  <xacro:gazebo_link_material link="robot_body_link" material="Gazebo/Green"/>
+  <xacro:gazebo_link_material link="rabbit_cage_left_link" material="Gazebo/Green"/>
+  <xacro:gazebo_link_material link="rabbit_cage_right_link" material="Gazebo/Green"/>
+  <xacro:gazebo_arm_materials prefix="upper_arm_1_" material="Gazebo/SkyBlue"/>
+  <xacro:gazebo_arm_materials prefix="upper_arm_2_" material="Gazebo/SkyBlue"/>
+  <xacro:gazebo_arm_materials prefix="lower_arm_" material="Gazebo/Orange"/>
+
+</robot>

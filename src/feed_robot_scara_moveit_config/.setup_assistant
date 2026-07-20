@@ -1,0 +1,10 @@
+moveit_setup_assistant_config:
+  urdf:
+    package: feed_robot_scara_description
+    relative_path: urdf/feed_robot_scene.urdf.xacro
+  srdf:
+    relative_path: config/feed_robot_scene.srdf
+  package_settings:
+    author_name: ""
+    author_email: ""
+    generated_timestamp: 1782543059

@@ -1,0 +1,28 @@
+# ROS 2 / colcon build products
+build/
+install/
+log/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local editor and OS files
+.vscode/
+.idea/
+*~
+.DS_Store
+
+# Generated local recordings and plots
+*.bag
+*.db3
+*.mp4
+*.MOV
+*.png
+
+# Runtime telemetry and task records.  Keep saved YAML trajectories because
+# they are source inputs for the Gazebo demonstration.
+output/*
+!output/**/*.yaml
+!output/*.yaml
+.pytest_cache/
