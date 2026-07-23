@@ -70,3 +70,68 @@ def resample_linear(points: list[tuple[float, tuple[float, ...]]], rate_hz: floa
     elif abs(final_t - samples[-1][0]) <= 1e-12:
         samples[-1] = (final_t, points[-1][1])
     return samples
+
+
+def validate_kinematic_envelope(
+    points: list[tuple[float, tuple[float, ...]]],
+    joint_names: tuple[str, ...],
+    velocity_limits: dict[str, float],
+    acceleration_limits: dict[str, float],
+) -> dict[str, dict[str, float]]:
+    """Reject timed references whose finite-difference dynamics exceed limits.
+
+    This checks the commanded CSP reference, rather than claiming to measure
+    motor dynamics.  It prevents a caller from making a trajectory unsafe
+    merely by shortening its ``time_from_start`` values.
+    """
+    if len(points) < 2:
+        raise HardwareError("UNSUPPORTED_TRAJECTORY", "kinematic envelope needs two points")
+    if set(velocity_limits) != set(joint_names) or set(acceleration_limits) != set(joint_names):
+        raise HardwareError("CONFIGURATION_ERROR", "trajectory envelope must define every planar joint")
+    velocity_caps = {name: float(velocity_limits[name]) for name in joint_names}
+    acceleration_caps = {name: float(acceleration_limits[name]) for name in joint_names}
+    all_caps = (*velocity_caps.values(), *acceleration_caps.values())
+    if any(not math.isfinite(value) or value <= 0.0 for value in all_caps):
+        raise HardwareError("CONFIGURATION_ERROR", "trajectory envelope limits must be finite and positive")
+
+    segment_velocities = []
+    for (start_t, start), (end_t, end) in zip(points, points[1:]):
+        delta_t = float(end_t) - float(start_t)
+        if delta_t <= 0.0:
+            raise HardwareError("UNSUPPORTED_TRAJECTORY", "kinematic envelope received non-monotonic time")
+        segment_velocities.append(
+            tuple((after - before) / delta_t for before, after in zip(start, end))
+        )
+    maximum_velocity = {
+        name: max(abs(row[index]) for row in segment_velocities)
+        for index, name in enumerate(joint_names)
+    }
+    maximum_acceleration = {name: 0.0 for name in joint_names}
+    for index in range(1, len(segment_velocities)):
+        prior_dt = float(points[index][0]) - float(points[index - 1][0])
+        next_dt = float(points[index + 1][0]) - float(points[index][0])
+        derivative_dt = 0.5 * (prior_dt + next_dt)
+        for joint_index, name in enumerate(joint_names):
+            maximum_acceleration[name] = max(
+                maximum_acceleration[name],
+                abs(segment_velocities[index][joint_index] - segment_velocities[index - 1][joint_index])
+                / derivative_dt,
+            )
+    for name in joint_names:
+        if maximum_velocity[name] > velocity_caps[name] + 1.0e-9:
+            raise HardwareError(
+                "TRAJECTORY_VELOCITY_LIMIT",
+                f"{name}={maximum_velocity[name]:.6f} limit={velocity_caps[name]:.6f}",
+            )
+        if maximum_acceleration[name] > acceleration_caps[name] + 1.0e-9:
+            raise HardwareError(
+                "TRAJECTORY_ACCELERATION_LIMIT",
+                f"{name}={maximum_acceleration[name]:.6f} limit={acceleration_caps[name]:.6f}",
+            )
+    return {
+        name: {
+            "max_velocity_rad_s": maximum_velocity[name],
+            "max_acceleration_rad_s2": maximum_acceleration[name],
+        }
+        for name in joint_names
+    }

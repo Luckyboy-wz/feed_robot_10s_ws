@@ -103,7 +103,7 @@ can:
       can_id: 2
       role: small_arm_joint
       mode: private_csp_position
-      default_limit_spd_rad_s: 0.30
+      default_limit_spd_rad_s: 0.90
       unit: rad
       position_scale: -1.0
       # Use the same 50 Hz CSP path as joints 1 and 3 so all three arm joints
@@ -116,7 +116,7 @@ can:
       can_id: 3
       role: wrist_joint
       mode: private_csp_position
-      default_limit_spd_rad_s: 0.30
+      default_limit_spd_rad_s: 0.70
       unit: rad
       position_scale: -1.0
       # The operator-defined drive zero is the centre of this joint's

@@ -57,6 +57,11 @@ POSITION_PARAMETER = 0x7019
 # fault bitfield at 0x3022; 0x3023 is not a readable fault-status parameter
 # on the deployed firmware and therefore never acknowledged our read frame.
 FAULT_STATUS_PARAMETER = 0x3022
+CSP_GAIN_PARAMETERS = {
+    "loc_kp": 0x701E,
+    "spd_kp": 0x701F,
+    "spd_ki": 0x7020,
+}
 
 
 def validate_planar_limits(values: dict[str, float], *, epsilon: float = 0.001) -> None:
@@ -79,6 +84,30 @@ def validate_planar_limits(values: dict[str, float], *, epsilon: float = 0.001) 
 def _copy_planar(values: dict[str, float], *, epsilon: float = 0.001) -> dict[str, float]:
     validate_planar_limits(values, epsilon=epsilon)
     return {name: float(values[name]) for name in PLANAR_JOINTS}
+
+
+def _validate_csp_gains(gains: dict[str, float]) -> dict[str, float]:
+    """Validate the only three loop gains exposed by the tuning workflow."""
+    expected = set(CSP_GAIN_PARAMETERS)
+    if set(gains) != expected:
+        raise HardwareError(
+            "CONFIGURATION_ERROR",
+            "CSP gains must contain exactly: " + ", ".join(sorted(expected)),
+        )
+    values = {name: float(gains[name]) for name in CSP_GAIN_PARAMETERS}
+    limits = {
+        "loc_kp": (1.0, 200.0),
+        "spd_kp": (1.0, 100.0),
+        "spd_ki": (0.0, 1.0),
+    }
+    for name, value in values.items():
+        lower, upper = limits[name]
+        if not math.isfinite(value) or value < lower or value > upper:
+            raise HardwareError(
+                "CONFIGURATION_ERROR",
+                f"{name}={value:.6g} outside safe tuning range [{lower:.6g}, {upper:.6g}]",
+            )
+    return values
 
 
 def shortest_source_delta(current: float, target: float) -> float:
@@ -159,6 +188,11 @@ class MockRs04Can:
         self.csp_configured = False
         self.drive_enabled = False
         self.safety_stopped = False
+        self.csp_gains = {
+            1: {"loc_kp": 80.0, "spd_kp": 6.0, "spd_ki": 0.02},
+            2: {"loc_kp": 60.0, "spd_kp": 30.0, "spd_ki": 0.02},
+            3: {"loc_kp": 30.0, "spd_kp": 5.0, "spd_ki": 0.02},
+        }
 
     def status(self) -> dict[str, Any]:
         return {
@@ -227,6 +261,13 @@ class MockRs04Can:
     def csp_motion_ready(self) -> bool:
         """Mirror the live interface's post-home CSP reuse predicate."""
         return bool(self.csp_configured and self.drive_enabled and not self.safety_stopped)
+
+    def write_csp_gains(self, can_id: int, gains: dict[str, float]) -> dict[str, float]:
+        can_id = int(can_id)
+        require(can_id in self.csp_gains, "CONFIGURATION_ERROR", f"unknown CAN ID {can_id}")
+        validated = _validate_csp_gains(gains)
+        self.csp_gains[can_id] = dict(validated)
+        return dict(validated)
 
     def command_positions(self, values: dict[str, float]) -> None:
         """One no-I/O feedback-free 100 Hz CSP sample in mock state."""
@@ -358,6 +399,7 @@ class Rs04CanInterface:
         self._drive_enabled = False
         self._safety_stopped = False
         self.sent_samples = 0
+        self.last_csp_gains: dict[int, dict[str, float]] = {}
 
     @property
     def command_frequency_hz(self) -> float:
@@ -484,6 +526,37 @@ class Rs04CanInterface:
             "COMMUNICATION_ERROR",
             "CAN interface is not open",
         )
+
+    def write_csp_gains(self, can_id: int, gains: dict[str, float]) -> dict[str, float]:
+        """Write the three CSP loop gains without sending a motion reference.
+
+        This method is deliberately outside the 100 Hz streaming path.  The
+        caller must already own the bridge I/O lock and keep the motion gate
+        closed, so a parameter change can never be interleaved with a move.
+        """
+        can_id = int(can_id)
+        configured_ids = {
+            int(value)
+            for value in self.config.get(
+                "motor_ids", tuple(motor["can_id"] for motor in self.core.MOTORS)
+            )
+        }
+        require(can_id in configured_ids, "CONFIGURATION_ERROR", f"unknown CAN ID {can_id}")
+        validated = _validate_csp_gains(gains)
+        self._require_open()
+        require(not self._fault, "DRIVER_FAULT", self.fault_reason or self.last_error)
+        try:
+            frames = [
+                self.core.parameter_frame(can_id, CSP_GAIN_PARAMETERS[name], _pack_float(value))
+                for name, value in validated.items()
+            ]
+            self.writer.send(frames, setup=True)
+        except Exception as exc:
+            self._record_communication_failure(f"CSP gain write failed: {exc}")
+            raise HardwareError("COMMUNICATION_ERROR", self.last_error) from exc
+        self._record_communication_success()
+        self.last_csp_gains[can_id] = dict(validated)
+        return dict(validated)
 
     def _read_u32_parameter(self, can_id: int, index: int, timeout: float) -> int | None:
         """Low-rate RS04 uint32 parameter read using the legacy packet format.

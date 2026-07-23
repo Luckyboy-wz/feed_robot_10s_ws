@@ -59,7 +59,10 @@ MOTORS = (
         "can_id": 2,
         "scale": -1.0,
         "offset": 3.1416,
-        "limit_spd": 0.30,
+        # The 10-second profile needs a 0.783 rad/s ID2 peak.  This value is
+        # written during the verified CSP home/setup sequence, so a stale
+        # 0.30 rad/s driver cap cannot make ID2 lag behind the other axes.
+        "limit_spd": 0.90,
         # From the confirmed home, ID2 may only unfold clockwise by 180
         # degrees.  This source range also maps to raw [0, +pi].
         "source_lower": 0.0,
@@ -74,7 +77,8 @@ MOTORS = (
         # convention that centre is -pi/2, so raw zero maps through an offset
         # of -pi/2 while raw-positive remains clockwise from above.
         "offset": -math.pi / 2.0,
-        "limit_spd": 0.30,
+        # The 10-second profile needs a 0.590 rad/s ID3 peak.
+        "limit_spd": 0.70,
         # ID3 is mechanically permitted only +/- 90 degrees about its
         # confirmed home.  These source coordinates map to raw [0, +pi].
         "source_lower": -math.pi,

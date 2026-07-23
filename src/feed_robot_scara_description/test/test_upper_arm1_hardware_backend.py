@@ -23,7 +23,11 @@ from leadshine_z_interface import (  # noqa: E402
 from rs04_can_interface import (  # noqa: E402
     MockRs04Can, PLANAR_JOINTS, Rs04CanInterface, validate_planar_limits,
 )
-from trajectory_sampler import resample_linear, validate_trajectory  # noqa: E402
+from trajectory_sampler import (  # noqa: E402
+    resample_linear,
+    validate_kinematic_envelope,
+    validate_trajectory,
+)
 
 
 def point(time_s, positions):
@@ -257,6 +261,27 @@ def test_sampler_retains_exact_endpoints_and_100hz_grid():
     assert [sample[0] for sample in samples] == pytest.approx([0.0, 0.01, 0.02, 0.023])
 
 
+def test_live_can_csp_gain_write_uses_only_three_gain_registers():
+    interface, writer, _positions = make_fake_live_can()
+
+    applied = interface.write_csp_gains(
+        2, {"spd_kp": 30.0, "spd_ki": 0.02, "loc_kp": 60.0}
+    )
+
+    assert applied == {"loc_kp": 60.0, "spd_kp": 30.0, "spd_ki": 0.02}
+    frames, setup = writer.sent[-1]
+    assert setup
+    assert [(frame[1], frame[2]) for frame in frames] == [
+        (2, 0x701E),
+        (2, 0x701F),
+        (2, 0x7020),
+    ]
+    with pytest.raises(HardwareError, match="safe tuning range"):
+        interface.write_csp_gains(
+            2, {"spd_kp": 101.0, "spd_ki": 0.02, "loc_kp": 60.0}
+        )
+
+
 def test_sampler_interpolates_nonuniform_segments():
     values = validate_trajectory(
         trajectory(
@@ -268,6 +293,30 @@ def test_sampler_interpolates_nonuniform_segments():
     samples = resample_linear(values, 100.0)
     assert samples[1][1] == pytest.approx((.1, .2, -.1))
     assert samples[2][1] == pytest.approx((.2, .4, -.2))
+
+
+def test_trajectory_reference_envelope_accepts_and_rejects_expected_motion():
+    points = [
+        (0.0, (0.0, 0.0, 0.0)),
+        (1.0, (0.2, -0.4, 0.1)),
+        (2.0, (0.4, -0.8, 0.2)),
+    ]
+    accepted = validate_kinematic_envelope(
+        points,
+        PLANAR_JOINTS,
+        {name: 0.5 for name in PLANAR_JOINTS},
+        {name: 0.5 for name in PLANAR_JOINTS},
+    )
+    assert accepted["upper_arm_1_joint2"]["max_velocity_rad_s"] == pytest.approx(0.4)
+    with pytest.raises(HardwareError, match="TRAJECTORY_VELOCITY_LIMIT"):
+        validate_kinematic_envelope(
+            points,
+            PLANAR_JOINTS,
+            {name: 0.3 for name in PLANAR_JOINTS},
+            {name: 1.0 for name in PLANAR_JOINTS},
+        )
+
+
 
 
 @pytest.mark.parametrize("rows", [

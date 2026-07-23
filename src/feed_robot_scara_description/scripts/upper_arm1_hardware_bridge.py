@@ -57,7 +57,11 @@ from rs04_can_interface import (  # noqa: E402
     Rs04CanInterface,
     validate_planar_limits,
 )
-from trajectory_sampler import resample_linear, validate_trajectory  # noqa: E402
+from trajectory_sampler import (  # noqa: E402
+    resample_linear,
+    validate_kinematic_envelope,
+    validate_trajectory,
+)
 
 ALL_JOINTS = (Z_JOINT, *PLANAR_JOINTS)
 
@@ -120,6 +124,7 @@ class UpperArm1HardwareBridge(Node):
         self._home_in_progress = False
         self._last_error = ""
         self._last_operation = "startup"
+        self._csp_gain_results: dict[str, dict[str, Any]] = {}
         self._last_health_monotonic: float | None = None
         self._latest_positions: dict[str, float] = {}
         # Only upper_arm_1 + its Z lift are measured by this bridge.  MoveIt
@@ -180,6 +185,9 @@ class UpperArm1HardwareBridge(Node):
         self.status_pub = self.create_publisher(
             String, "/feed_robot/upper_arm1/hardware_status", 20
         )
+        self.csp_gain_result_pub = self.create_publisher(
+            String, "/feed_robot/upper_arm1/csp_gain_result", 10
+        )
         self.joint_pub = self.create_publisher(JointState, "/joint_states", 20)
         group = ReentrantCallbackGroup()
         self.action = ActionServer(
@@ -213,6 +221,13 @@ class UpperArm1HardwareBridge(Node):
             Trigger,
             "/feed_robot/upper_arm1/safe_stop_preflight",
             self._safe_stop_preflight,
+            callback_group=group,
+        )
+        self.csp_gain_command_sub = self.create_subscription(
+            String,
+            "/feed_robot/upper_arm1/csp_gain_command",
+            self._on_csp_gain_command,
+            10,
             callback_group=group,
         )
         self.create_timer(0.20, self._publish_status)
@@ -488,6 +503,71 @@ class UpperArm1HardwareBridge(Node):
         response.success = ok
         response.message = json.dumps(self._hardware_status(), separators=(",", ":"))
         return response
+
+    def _on_csp_gain_command(self, message: String) -> None:
+        """Apply one explicitly requested ID2 gain set while motion is disarmed."""
+        request_id = ""
+        result: dict[str, Any] = {"success": False}
+        try:
+            payload = json.loads(message.data)
+            if not isinstance(payload, dict):
+                raise HardwareError("INVALID_GAIN_REQUEST", "JSON object expected")
+            request_id = str(payload.get("request_id", "")).strip()
+            if not request_id:
+                raise HardwareError("INVALID_GAIN_REQUEST", "request_id is required")
+            cached = self._csp_gain_results.get(request_id)
+            if cached is not None:
+                output = String()
+                output.data = json.dumps(cached, ensure_ascii=False, separators=(",", ":"))
+                self.csp_gain_result_pub.publish(output)
+                return
+            can_id = int(payload.get("can_id", 2))
+            configured_ids = self.config.get("csp_tuning_can_ids")
+            if configured_ids is None:
+                allowed_can_ids = (int(self.config.get("csp_tuning_can_id", 2)),)
+            elif isinstance(configured_ids, (list, tuple)):
+                allowed_can_ids = tuple(int(value) for value in configured_ids)
+            else:
+                allowed_can_ids = (int(configured_ids),)
+            if can_id not in allowed_can_ids:
+                raise HardwareError(
+                    "INVALID_GAIN_REQUEST",
+                    f"only configured tuning CAN IDs {list(allowed_can_ids)} are allowed",
+                )
+            gains = payload.get("gains")
+            if not isinstance(gains, dict):
+                raise HardwareError("INVALID_GAIN_REQUEST", "gains object is required")
+            with self._state_lock:
+                if self._active or self._home_in_progress or self._goal_reserved:
+                    raise HardwareError("BUSY", "gain changes are unavailable during home/action")
+            if self.motion_enabled:
+                raise HardwareError("MOTION_ENABLED", "disarm motion before changing CSP gains")
+            self._require_runtime_motion_authorization()
+            if self.can is None:
+                raise HardwareError("HARDWARE_NOT_READY", "CAN interface is not open")
+            with self._io_lock:
+                applied = self.can.write_csp_gains(can_id, gains)
+                self._can_status_cache = dict(self.can.status())
+            self._last_operation = "set_csp_gains"
+            self._last_error = ""
+            result = {
+                "success": True,
+                "can_id": can_id,
+                "gains": applied,
+                "message": "CSP gains written; no position command was sent",
+            }
+        except (HardwareError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            self._last_error = str(exc)
+            result["message"] = str(exc)
+        result["request_id"] = request_id
+        if request_id:
+            self._csp_gain_results[request_id] = dict(result)
+            while len(self._csp_gain_results) > 16:
+                self._csp_gain_results.pop(next(iter(self._csp_gain_results)))
+        output = String()
+        output.data = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+        self.csp_gain_result_pub.publish(output)
+        self._publish_status()
 
     def _safe_stop_preflight(self, _request, response):
         """Explicit type-4 stop plus type-2 fault-feedback inspection.
@@ -890,6 +970,18 @@ class UpperArm1HardwareBridge(Node):
         actual = self.can.get_last_positions(require_fresh=True)
         self._check_start("can", points[0][1], tuple(actual[name] for name in PLANAR_JOINTS))
         samples = resample_linear(points, float(self.config["can"]["command_frequency_hz"]))
+        reference_envelope = self.config["can"].get("trajectory_reference_envelope")
+        if reference_envelope is not None:
+            measured_envelope = validate_kinematic_envelope(
+                samples,
+                PLANAR_JOINTS,
+                dict(reference_envelope.get("velocity_rad_s", {})),
+                dict(reference_envelope.get("acceleration_rad_s2", {})),
+            )
+            self.get_logger().info(
+                "CAN reference envelope accepted: "
+                + json.dumps(measured_envelope, separators=(",", ":"), sort_keys=True)
+            )
         if goal_handle.is_cancel_requested or self._cancel.is_set() or not self.motion_enabled:
             raise HardwareError("CANCELED", "before CAN CSP setup")
         first_target = dict(zip(PLANAR_JOINTS, samples[0][1]))
@@ -935,15 +1027,58 @@ class UpperArm1HardwareBridge(Node):
         # not a telemetry read, and retains the completed target between
         # manager phases.
         self.can.hold_position()
-        measured = self.can.poll_feedback()
-        error = max(abs(measured[name] - samples[-1][1][index]) for index, name in enumerate(PLANAR_JOINTS))
-        self.can.max_tracking_error = max(self.can.max_tracking_error, error)
         tolerance = float(self.config.get("planar_tracking_tolerance_rad", 0.035))
-        if error > tolerance:
-            raise HardwareError(
-                "TRACKING_ERROR",
-                f"CAN endpoint error={error:.6f} tolerance={tolerance:.6f}",
-            )
+        settle_timeout_s = max(
+            0.0,
+            float(self.config["can"].get("endpoint_settle_timeout_s", 0.0)),
+        )
+        settle_poll_s = max(
+            0.01,
+            float(self.config["can"].get("endpoint_settle_poll_s", 0.10)),
+        )
+        confirmations_required = max(
+            1,
+            int(self.config["can"].get("endpoint_settle_confirmations", 1)),
+        )
+        deadline = time.monotonic() + settle_timeout_s
+        confirmations = 0
+        endpoint_errors = {}
+        error = float("inf")
+        while True:
+            if goal_handle.is_cancel_requested or self._cancel.is_set() or not self.motion_enabled:
+                raise HardwareError("CANCELED", "while verifying CAN endpoint")
+            measured = self.can.poll_feedback()
+            endpoint_errors = {
+                name: abs(measured[name] - samples[-1][1][index])
+                for index, name in enumerate(PLANAR_JOINTS)
+            }
+            error = max(endpoint_errors.values())
+            self.can.max_tracking_error = max(self.can.max_tracking_error, error)
+            if error <= tolerance:
+                confirmations += 1
+                if confirmations >= confirmations_required:
+                    self.get_logger().info(
+                        "CAN endpoint settled: "
+                        + ", ".join(
+                            f"{name}={value:.6f}" for name, value in endpoint_errors.items()
+                        )
+                        + f"; confirmations={confirmations}/{confirmations_required}"
+                    )
+                    break
+            else:
+                confirmations = 0
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                raise HardwareError(
+                    "TRACKING_ERROR",
+                    "CAN endpoint errors={ "
+                    + ", ".join(f"{name}={value:.6f}" for name, value in endpoint_errors.items())
+                    + f" }} maximum={error:.6f} tolerance={tolerance:.6f}; "
+                    + f"settle_timeout_s={settle_timeout_s:.3f} "
+                    + f"confirmations={confirmations}/{confirmations_required}",
+                )
+            if self._cancel.wait(min(settle_poll_s, remaining)):
+                raise HardwareError("CANCELED", "while waiting for CAN endpoint settling")
         return "CAN CSP stream complete"
 
 

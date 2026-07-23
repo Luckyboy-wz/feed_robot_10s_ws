@@ -11,7 +11,7 @@ from typing import Mapping, Sequence
 from moveit_msgs.msg import Constraints, JointConstraint, MoveItErrorCodes, RobotState
 from moveit_msgs.srv import GetMotionPlan
 from sensor_msgs.msg import JointState
-from trajectory_msgs.msg import JointTrajectoryPoint
+from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from target_validator import (
     TargetValidationError,
@@ -126,6 +126,78 @@ def duration_seconds(duration) -> float:
     return float(duration.sec) + float(duration.nanosec) * 1e-9
 
 
+def quintic_progress(fraction: float) -> float:
+    """Rest-to-rest progress law with zero velocity/acceleration at both ends."""
+    value = min(1.0, max(0.0, float(fraction)))
+    return value * value * value * (10.0 - 15.0 * value + 6.0 * value * value)
+
+
+def retime_trajectory_quintic(trajectory, duration_s: float, samples: int = 121):
+    """Keep a MoveIt collision-checked joint-space path, but give it a fixed duration.
+
+    Positions are resampled *on* the original piecewise-linear joint path.  The
+    quintic progress law gives zero start/end velocity and acceleration, which
+    is the appropriate preview profile for a short feeding stroke.  This is a
+    timing operation only: it never changes either endpoint or the path's
+    geometric segments.
+    """
+    requested_duration = float(duration_s)
+    if not math.isfinite(requested_duration) or requested_duration <= 0.0:
+        raise RuntimeError(f"INVALID_STAGE_DURATION duration_s={duration_s}")
+    if len(trajectory.points) < 2:
+        raise RuntimeError("CANNOT_RETIME_SHORT_TRAJECTORY")
+    sample_count = max(3, int(samples))
+    names = list(trajectory.joint_names)
+    if not names:
+        raise RuntimeError("CANNOT_RETIME_TRAJECTORY_WITHOUT_JOINTS")
+
+    source = [[float(value) for value in point.positions] for point in trajectory.points]
+    if any(len(values) != len(names) for values in source):
+        raise RuntimeError("CANNOT_RETIME_TRAJECTORY_POINT_SIZE")
+    lengths = [0.0]
+    for previous, current in zip(source, source[1:]):
+        lengths.append(
+            lengths[-1]
+            + math.sqrt(sum((after - before) ** 2 for before, after in zip(previous, current)))
+        )
+    total_length = lengths[-1]
+    if total_length <= 1.0e-12:
+        raise RuntimeError("CANNOT_RETIME_ZERO_LENGTH_TRAJECTORY")
+
+    result = JointTrajectory()
+    result.header = trajectory.header
+    result.joint_names = names
+    segment = 0
+    for index in range(sample_count):
+        time_fraction = index / float(sample_count - 1)
+        target_length = quintic_progress(time_fraction) * total_length
+        while segment < len(lengths) - 2 and lengths[segment + 1] < target_length:
+            segment += 1
+        span = lengths[segment + 1] - lengths[segment]
+        blend = 0.0 if span <= 1.0e-12 else (target_length - lengths[segment]) / span
+        point = JointTrajectoryPoint()
+        point.positions = [
+            before + (after - before) * blend
+            for before, after in zip(source[segment], source[segment + 1])
+        ]
+        point.time_from_start.sec = int(requested_duration * time_fraction)
+        point.time_from_start.nanosec = int(
+            round((requested_duration * time_fraction - point.time_from_start.sec) * 1.0e9)
+        )
+        if point.time_from_start.nanosec >= 1_000_000_000:
+            point.time_from_start.sec += 1
+            point.time_from_start.nanosec -= 1_000_000_000
+        result.points.append(point)
+    # Avoid floating-point interpolation drift at the two critical boundaries.
+    result.points[0].positions = source[0]
+    result.points[-1].positions = source[-1]
+    result.points[-1].time_from_start.sec = int(requested_duration)
+    result.points[-1].time_from_start.nanosec = int(
+        round((requested_duration - int(requested_duration)) * 1.0e9)
+    )
+    return result
+
+
 class OnlineStationPlanner:
     """Build and request collision-checked upper-arm-1 joint trajectories."""
 
@@ -143,11 +215,37 @@ class OnlineStationPlanner:
         self.z_safe_max = float(config.get("z_safe_max_m", UPPER_ARM_1_LIMITS[Z_JOINT][1]))
         if self.z_safe_min > self.z_safe_max:
             raise RuntimeError("INVALID_Z_SAFE_RANGE")
+        self.z_boundary_measurement_tolerance = max(
+            0.0,
+            float(config.get("z_boundary_measurement_tolerance_m", 0.0)),
+        )
         self.start_tolerance = float(config["start_position_tolerance"])
         self.planning_time = float(config["planning_time_s"])
         self.attempts = int(config["planning_attempts"])
         self.velocity_scale = float(config["planning_velocity_scale"])
         self.acceleration_scale = float(config["planning_acceleration_scale"])
+        raw_stage_durations = config.get("stage_duration_s", {})
+        if not isinstance(raw_stage_durations, Mapping):
+            raise RuntimeError("INVALID_STAGE_DURATION_CONFIG")
+        backend = str(config.get("backend", "gazebo"))
+        if raw_stage_durations and backend != "gazebo" and not bool(
+            config.get("allow_hardware_timed_stage_profile", False)
+        ):
+            raise RuntimeError("TIMED_STAGE_PROFILE_IS_GAZEBO_ONLY")
+        allowed_timed_stages = {"approach", "retract"}
+        self.stage_durations_s = {}
+        for label, value in raw_stage_durations.items():
+            if str(label) not in allowed_timed_stages:
+                raise RuntimeError(f"INVALID_TIMED_STAGE stage={label}")
+            duration = float(value)
+            if not math.isfinite(duration) or duration <= 0.0:
+                raise RuntimeError(f"INVALID_STAGE_DURATION stage={label} duration_s={value}")
+            self.stage_durations_s[str(label)] = duration
+        self.stage_timing_sample_hz = float(config.get("stage_timing_sample_hz", 20.0))
+        if self.stage_durations_s and (
+            not math.isfinite(self.stage_timing_sample_hz) or self.stage_timing_sample_hz < 10.0
+        ):
+            raise RuntimeError("INVALID_STAGE_TIMING_SAMPLE_HZ")
 
     def wait_ready(self, timeout_s: float) -> None:
         if not self.plan_client.wait_for_service(timeout_sec=timeout_s):
@@ -173,6 +271,9 @@ class OnlineStationPlanner:
             UPPER_ARM_1_LIMITS,
             UPPER_ARM_1_JOINTS,
         )
+        goal[Z_JOINT] = self._clamp_z_boundary_trajectory_value(goal[Z_JOINT])
+        if fixed_z is not None:
+            fixed_z = self._clamp_z_boundary_trajectory_value(fixed_z)
         self._validate_z_safe_value(float(goal[Z_JOINT]), "goal")
         request = GetMotionPlan.Request()
         motion = request.motion_plan_request
@@ -258,6 +359,47 @@ class OnlineStationPlanner:
                 f"range=[{lower:.6f},{upper:.6f}]"
             )
 
+    def _clamp_z_boundary_measurement(
+        self, current_positions: Mapping[str, float]
+    ) -> dict[str, float]:
+        """Clamp only sub-millimetre encoder noise at a configured Z boundary.
+
+        This is applied exclusively to the measured start state before
+        planning.  It never widens the safe range for planned/end-point
+        commands, so a real command below the lower limit remains rejected.
+        """
+        corrected = {name: float(value) for name, value in current_positions.items()}
+        value = corrected.get(Z_JOINT)
+        if value is None:
+            return corrected
+        tolerance = getattr(self, "z_boundary_measurement_tolerance", 0.0)
+        lower = getattr(self, "z_safe_min", UPPER_ARM_1_LIMITS[Z_JOINT][0])
+        upper = getattr(self, "z_safe_max", UPPER_ARM_1_LIMITS[Z_JOINT][1])
+        if lower - tolerance <= value < lower:
+            corrected[Z_JOINT] = lower
+        elif upper < value <= upper + tolerance:
+            corrected[Z_JOINT] = upper
+        return corrected
+
+    def _clamp_z_boundary_trajectory_value(self, value: float) -> float:
+        """Clamp only floating/encoder noise immediately outside a safe Z edge.
+
+        MoveIt can return ``-0.0``-scale values for a path-constrained Z
+        joint even when the requested fixed value is the physical lower
+        boundary.  This converts only values inside the configured boundary
+        tolerance to the exact safe edge; it never admits a materially
+        below-limit trajectory.
+        """
+        value = float(value)
+        tolerance = getattr(self, "z_boundary_measurement_tolerance", 0.0)
+        lower = getattr(self, "z_safe_min", UPPER_ARM_1_LIMITS[Z_JOINT][0])
+        upper = getattr(self, "z_safe_max", UPPER_ARM_1_LIMITS[Z_JOINT][1])
+        if lower - tolerance <= value < lower:
+            return float(lower)
+        if upper < value <= upper + tolerance:
+            return float(upper)
+        return value
+
     def plan(
         self,
         current_positions: Mapping[str, float],
@@ -272,10 +414,14 @@ class OnlineStationPlanner:
             UPPER_ARM_1_LIMITS,
             UPPER_ARM_1_JOINTS,
         )
+        goal[Z_JOINT] = self._clamp_z_boundary_trajectory_value(goal[Z_JOINT])
+        if fixed_z is not None:
+            fixed_z = self._clamp_z_boundary_trajectory_value(fixed_z)
         current_positions = {
             name: float(value) for name, value in current_positions.items()
         }
         current_positions.update(clamp_upper_arm_current_positions(current_positions))
+        current_positions = self._clamp_z_boundary_measurement(current_positions)
         future = self.plan_client.call_async(
             self.make_request(
                 current_positions,
@@ -296,9 +442,14 @@ class OnlineStationPlanner:
         if response.error_code.val != MoveItErrorCodes.SUCCESS:
             error_name = ERROR_NAMES.get(response.error_code.val, str(response.error_code.val))
             raise RuntimeError(f"PLAN_FAILED stage={label} code={error_name}")
-        return self.normalize_trajectory(
+        normalized = self.normalize_trajectory(
             response.trajectory.joint_trajectory, current_positions, label, goal
         )
+        requested_duration = self.stage_durations_s.get(label)
+        if requested_duration is not None:
+            sample_count = int(round(requested_duration * self.stage_timing_sample_hz)) + 1
+            return retime_trajectory_quintic(normalized, requested_duration, sample_count)
+        return normalized
 
     def normalize_trajectory(
         self,
@@ -331,6 +482,7 @@ class OnlineStationPlanner:
                 UPPER_ARM_1_LIMITS,
                 UPPER_ARM_1_JOINTS,
             )
+            values[Z_JOINT] = self._clamp_z_boundary_trajectory_value(values[Z_JOINT])
             for name, value in values.items():
                 point.positions[names.index(name)] = value
             self._validate_z_safe_value(float(values[Z_JOINT]), f"{label}:point={index}")
@@ -348,6 +500,14 @@ class OnlineStationPlanner:
                 f"TRAJECTORY_START_MISMATCH stage={label} error={max_initial_error:.6f} "
                 f"tolerance={self.start_tolerance:.6f}"
             )
+        if first_time <= 1e-9:
+            # MoveIt may report a t=0 point that is only *within* the start
+            # tolerance, rather than bit-identical to the supplied state.
+            # Make the accepted path start at the real state before quintic
+            # retiming.  Otherwise a tiny endpoint/startpoint gap between two
+            # separately planned legs becomes a false high acceleration when
+            # sampled at 100 Hz.
+            first.positions = current_vector
         if first_time > 1e-9:
             start = JointTrajectoryPoint()
             start.positions = current_vector

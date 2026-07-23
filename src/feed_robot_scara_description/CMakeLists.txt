@@ -84,6 +84,10 @@ install(
     scripts/analyze_rs04_multi_telemetry.py
     scripts/tune_upper_arm1_feed_pp.py
     scripts/tune_upper_arm1_feed_csp_gains.py
+    scripts/tune_upper_arm1_id2_csp_12s.py
+    scripts/tune_upper_arm1_id1_csp_12s.py
+    scripts/test_upper_arm1_id2_only_12s.py
+    scripts/test_upper_arm1_id1_only_12s.py
     scripts/check_rs04_usbcan_bus.py
     scripts/play_upper_arm1_smooth_hardware.py
     scripts/upper_arm1_can_trajectory_executor.py

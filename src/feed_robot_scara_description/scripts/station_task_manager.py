@@ -98,6 +98,65 @@ def trajectory_fingerprint(trajectory) -> dict:
     }
 
 
+def trajectory_time_seconds(point: JointTrajectoryPoint) -> float:
+    return float(point.time_from_start.sec) + float(point.time_from_start.nanosec) * 1.0e-9
+
+
+def set_trajectory_time(point: JointTrajectoryPoint, seconds: float) -> None:
+    """Write a non-negative ROS duration without cumulative float drift."""
+    total_ns = int(round(float(seconds) * 1.0e9))
+    point.time_from_start.sec = total_ns // 1_000_000_000
+    point.time_from_start.nanosec = total_ns % 1_000_000_000
+
+
+def concatenate_feed_cycle(approach, retract, hold_s: float):
+    """Join two collision-checked planar paths into one timed feed action.
+
+    Both inputs have already been quintic-retimed by the planner.  Joining
+    them before submission keeps the CSP reference stream continuous: there
+    is no Action completion, endpoint feedback wait, or new planning request
+    between the outbound stroke, the feed dwell, and the return stroke.
+    """
+    if hold_s < 0.0:
+        raise RuntimeError("INVALID_FEED_HOLD_TIME")
+    if list(approach.joint_names) != list(retract.joint_names):
+        raise RuntimeError("STRICT_CYCLE_JOINT_SET_MISMATCH")
+    if len(approach.points) < 2 or len(retract.points) < 2:
+        raise RuntimeError("STRICT_CYCLE_REQUIRES_MULTIPOINT_PATHS")
+    boundary_error = max(
+        abs(float(before) - float(after))
+        for before, after in zip(approach.points[-1].positions, retract.points[0].positions)
+    )
+    if boundary_error > 1.0e-9:
+        raise RuntimeError(
+            f"STRICT_CYCLE_BOUNDARY_MISMATCH error={boundary_error:.9f}"
+        )
+    approach_end_s = trajectory_time_seconds(approach.points[-1])
+    if approach_end_s <= 0.0:
+        raise RuntimeError("STRICT_CYCLE_INVALID_APPROACH_DURATION")
+    if abs(trajectory_time_seconds(retract.points[0])) > 1.0e-6:
+        raise RuntimeError("STRICT_CYCLE_RETRACT_MUST_START_AT_ZERO")
+
+    result = JointTrajectory()
+    result.header = approach.header
+    result.joint_names = list(approach.joint_names)
+    for source in approach.points:
+        result.points.append(deepcopy(source))
+
+    # The second copy of the feed endpoint supplies the two-second hold.  The
+    # t=0 retract point is intentionally omitted, because it would duplicate
+    # this timestamp and violate FollowJointTrajectory's strictly-increasing
+    # time requirement.
+    hold = deepcopy(approach.points[-1])
+    set_trajectory_time(hold, approach_end_s + float(hold_s))
+    result.points.append(hold)
+    for source in retract.points[1:]:
+        point = deepcopy(source)
+        set_trajectory_time(point, approach_end_s + float(hold_s) + trajectory_time_seconds(source))
+        result.points.append(point)
+    return result
+
+
 class StationTaskManager(Node):
     def __init__(self, args):
         super().__init__("upper_arm1_station_task_manager")
@@ -649,6 +708,23 @@ class StationTaskManager(Node):
         if self.plan_only:
             self.get_logger().info(f"{stage}: plan-only; action goal was not sent")
             return
+        if self.backend == "hardware" and stage in {"z_raise", "z_lower"}:
+            # Do not turn sub-millimetre ORG/encoder repeatability into two
+            # blocking RS485 moves.  Verify the entire Z plan is negligible,
+            # not merely its final point, before safely skipping it.
+            current = self.current_joint_positions(float(self.config["joint_state_timeout_s"]))
+            z_index = list(trajectory.joint_names).index("upper_arm_1_z_joint")
+            z_tolerance = float(self.config.get("z_no_motion_tolerance_m", 0.0))
+            z_deltas = [
+                abs(float(point.positions[z_index]) - float(current["upper_arm_1_z_joint"]))
+                for point in trajectory.points
+            ]
+            if z_deltas and max(z_deltas) <= z_tolerance:
+                self.get_logger().info(
+                    f"{stage}: verified negligible Z plan; action skipped "
+                    f"(maximum_delta={max(z_deltas):.6f} m)"
+                )
+                return
         if self.backend == "hardware" and len(trajectory.points) < 2:
             # A one-point MoveIt response is safe to skip only when its
             # endpoint is truly already at the current physical position.  Do
@@ -746,7 +822,7 @@ class StationTaskManager(Node):
         if self.backend != "hardware":
             return trajectory
         z_only_stages = {"z_raise", "z_lower"}
-        planar_stages = {"approach", "retract"}
+        planar_stages = {"approach", "retract", "feed_cycle"}
         if stage in z_only_stages:
             names = ("upper_arm_1_z_joint",)
         elif stage in planar_stages:
@@ -833,6 +909,60 @@ class StationTaskManager(Node):
         if self.plan_only:
             return dict(goal)
         return self.verify_goal(goal, label)
+
+    def plan_timed_planar_cycle(self, current, feed_goal, retract_goal):
+        """Collision-check each planar leg, then submit one exact-timed cycle."""
+        self.transition(TaskState.PLAN_APPROACH, "strict timed planar cycle", 0.48)
+        started = time.monotonic()
+        fixed_z = float(feed_goal["upper_arm_1_z_joint"])
+        approach = self.planner.plan(
+            current, feed_goal, "approach", self._cancel_event, fixed_z=fixed_z
+        )
+        # Plan the return from the exact terminal point of the already
+        # accepted outbound path, not merely from the nominal IK goal.  This
+        # removes a goal-tolerance-sized position step at the 5 s / 7 s
+        # boundary of the combined 12-second reference.
+        retract_start = dict(current)
+        approach_names = list(approach.joint_names)
+        retract_start.update(
+            {
+                name: float(approach.points[-1].positions[approach_names.index(name)])
+                for name in UPPER_ARM_1_JOINTS
+            }
+        )
+        retract = self.planner.plan(
+            retract_start, retract_goal, "retract", self._cancel_event, fixed_z=fixed_z
+        )
+        cycle = concatenate_feed_cycle(
+            approach, retract, float(self.config["feed_hold_time_s"])
+        )
+        elapsed_planning = time.monotonic() - started
+        expected_duration = (
+            float(self.config["stage_duration_s"]["approach"])
+            + float(self.config["feed_hold_time_s"])
+            + float(self.config["stage_duration_s"]["retract"])
+        )
+        actual_duration = trajectory_time_seconds(cycle.points[-1])
+        if abs(actual_duration - expected_duration) > 1.0e-6:
+            raise RuntimeError(
+                f"STRICT_CYCLE_DURATION_MISMATCH actual={actual_duration:.6f} "
+                f"expected={expected_duration:.6f}"
+            )
+        self.get_logger().info(
+            f"strict feed cycle: {len(cycle.points)} points, duration={actual_duration:.3f}s"
+        )
+        self._run_metrics["trajectories"]["approach"] = trajectory_fingerprint(approach)
+        self._run_metrics["trajectories"]["retract"] = trajectory_fingerprint(retract)
+        self._run_metrics["trajectories"]["feed_cycle"] = trajectory_fingerprint(cycle)
+        self._run_metrics["planning_s"] += elapsed_planning
+        self.transition(TaskState.EXECUTE_APPROACH, "strict timed planar cycle", 0.58)
+        execution_started = time.monotonic()
+        self.execute_trajectory(cycle, "feed_cycle")
+        self._run_metrics["execution_s"] += time.monotonic() - execution_started
+        if self.plan_only:
+            return dict(retract_goal)
+        self._run_metrics["simulated_feed_executed"] = True
+        return self.verify_goal(retract_goal, "strict_feed_cycle")
 
     def publish_result(
         self,
@@ -986,48 +1116,57 @@ class StationTaskManager(Node):
             planar_feed_goal["upper_arm_1_z_joint"] = float(
                 current["upper_arm_1_z_joint"]
             )
-            current = self.plan_execute_verify(
-                current,
-                planar_feed_goal,
-                TaskState.PLAN_APPROACH,
-                TaskState.EXECUTE_APPROACH,
-                "approach",
-                0.48,
-                fixed_z=planar_feed_goal["upper_arm_1_z_joint"],
-            )
-
-            self.transition(TaskState.VERIFY_FEED_POSE, "verifying planned feed joint goal", 0.58)
-            if self.plan_only:
-                current = dict(feed_goal)
-                self.transition(TaskState.FEED_HOLD, "plan-only: feed hold skipped", 0.65)
-            else:
-                current = self.verify_goal(feed_goal, "feed_pose")
-                self.transition(TaskState.FEED_HOLD, "simulated feeding hold", 0.65)
-                hold_deadline = time.monotonic() + float(self.config["feed_hold_time_s"])
-                while time.monotonic() < hold_deadline:
-                    if self._cancel_event.is_set():
-                        raise RuntimeError("CANCELED_FEED_HOLD")
-                    time.sleep(0.02)
-                self._run_metrics["simulated_feed_executed"] = True
-
             retract_goal = {
-                # Keep the measured Z state fixed during the planar retract;
+                # Keep the measured Z state fixed during the planar stroke;
                 # see the matching approach rationale above.
-                "upper_arm_1_z_joint": float(current["upper_arm_1_z_joint"]),
+                "upper_arm_1_z_joint": float(planar_feed_goal["upper_arm_1_z_joint"]),
                 **{
                     name: float(value)
                     for name, value in self.config["retracted_joint_positions"].items()
                 },
             }
-            current = self.plan_execute_verify(
-                current,
-                retract_goal,
-                TaskState.PLAN_RETRACT,
-                TaskState.EXECUTE_RETRACT,
-                "retract",
-                0.78,
-                fixed_z=retract_goal["upper_arm_1_z_joint"],
-            )
+            if bool(self.config.get("strict_planar_cycle_timing", False)):
+                # Both legs remain independently collision-checked.  Only
+                # their action submission changes: one CSP stream carries the
+                # exact 5 s / 2 s / 5 s timing without a hand-off pause.
+                current = self.plan_timed_planar_cycle(
+                    current, planar_feed_goal, retract_goal
+                )
+            else:
+                current = self.plan_execute_verify(
+                    current,
+                    planar_feed_goal,
+                    TaskState.PLAN_APPROACH,
+                    TaskState.EXECUTE_APPROACH,
+                    "approach",
+                    0.48,
+                    fixed_z=planar_feed_goal["upper_arm_1_z_joint"],
+                )
+
+                self.transition(
+                    TaskState.VERIFY_FEED_POSE, "verifying planned feed joint goal", 0.58
+                )
+                if self.plan_only:
+                    current = dict(feed_goal)
+                    self.transition(TaskState.FEED_HOLD, "plan-only: feed hold skipped", 0.65)
+                else:
+                    current = self.verify_goal(feed_goal, "feed_pose")
+                    self.transition(TaskState.FEED_HOLD, "simulated feeding hold", 0.65)
+                    hold_deadline = time.monotonic() + float(self.config["feed_hold_time_s"])
+                    while time.monotonic() < hold_deadline:
+                        if self._cancel_event.is_set():
+                            raise RuntimeError("CANCELED_FEED_HOLD")
+                        time.sleep(0.02)
+                    self._run_metrics["simulated_feed_executed"] = True
+                current = self.plan_execute_verify(
+                    current,
+                    retract_goal,
+                    TaskState.PLAN_RETRACT,
+                    TaskState.EXECUTE_RETRACT,
+                    "retract",
+                    0.78,
+                    fixed_z=retract_goal["upper_arm_1_z_joint"],
+                )
             # Retract verification uses the hardware tracking tolerance. Its
             # measured planar endpoint can therefore differ from the nominal
             # YAML retract point by a few 1e-4 rad, while MoveIt's fixed-joint
